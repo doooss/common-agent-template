@@ -1,0 +1,36 @@
+name: PR checks
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check PR title
+        shell: bash
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|perf|refactor|revert|docs|test|build|ci|style|chore)(\([^()]+\))?!?: [^[:space:]]'
+          if [[ ! "$PR_TITLE" =~ $pattern ]]; then
+            echo '::warning::Use a Conventional Commits title, for example fix(parser): handle empty input.'
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Check changes for whitespace errors
+        # pull_request checks out the test merge commit. Its first parent is the base.
+        run: git diff --check --no-ext-diff --no-textconv HEAD^1 HEAD --
