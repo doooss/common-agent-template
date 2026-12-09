@@ -1,0 +1,116 @@
+.layout {
+  container: agent-chat / inline-size;
+  background: var(--color-background);
+}
+
+.sidebarSurface {
+  background: color-mix(
+    in oklab,
+    var(--color-background),
+    var(--color-muted) 32%
+  );
+}
+
+.toolbar {
+  min-block-size: var(--spacing-bar);
+  border-block-end: 1px solid var(--workspace-divider);
+}
+
+.chatFooter {
+  border-block-start: 1px solid var(--workspace-divider);
+  background: var(--color-background);
+}
+
+.divider {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 1px;
+  background: var(--workspace-divider);
+  outline: none;
+}
+
+.divider > span {
+  position: absolute;
+  inset: 0 -4.5px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.divider:hover,
+.divider:focus-visible {
+  background: var(--color-ring);
+  box-shadow: 0 0 0 1px var(--color-ring);
+}
+
+.rowMenu {
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.roomRow:hover .rowMenu,
+.roomRow:focus-within .rowMenu,
+.roomRow[data-selected] .rowMenu,
+.rowMenu[data-state='open'] {
+  opacity: 1;
+}
+
+@media (hover: none), (forced-colors: active) {
+  .rowMenu {
+    opacity: 1;
+  }
+}
+
+.composer {
+  background: var(--color-card);
+  border-color: var(--color-border);
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.composer:focus-within {
+  border-color: color-mix(in oklch, var(--color-ring) 40%, var(--color-border));
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--color-ring) 12%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer {
+    transition: none;
+  }
+}
+
+.roomList {
+  container: agent-room-list / size;
+  --room-row: var(--agent-room-row, 2rem);
+  width: min(var(--agent-room-width, 15rem), 40cqi);
+  max-width: 100%;
+}
+
+.roomRow,
+.roomAction {
+  min-height: var(--room-row);
+}
+
+.readingRegion {
+  container: agent-reading / inline-size;
+  --reading-measure: var(--agent-reading-width, 60rem);
+}
+
+.readingColumn {
+  --reading-inset: 0.75rem;
+  width: min(
+    var(--reading-measure, 60rem),
+    calc(100% - 2 * var(--reading-inset))
+  );
+  margin-inline: auto;
+}
+
+@container agent-chat (min-width: 40rem) {
+  .readingColumn {
+    --reading-inset: 1.5rem;
+  }
+}
+
+.scrollGutter {
+  scrollbar-gutter: stable both-edges;
+}

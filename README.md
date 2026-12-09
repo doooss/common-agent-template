@@ -1,32 +1,69 @@
 # Common Agent Template
 
-Claude Code와 Codex에서 공용으로 쓰는 프로젝트 템플릿입니다. 기존 Next.js, React, React Native, NestJS, FastAPI 템플릿의 작업 추적, 출고 게이트, 현재 사양과 ADR 관례를 가져왔습니다. 공용 단계를 실행하는 데 앱용 언어 런타임이나 패키지 설치가 필요하지 않습니다.
+Pooka 디자인 시스템(웜 크림 라이트 · 7종 다크 프리셋 · 외관/타이포그래피 조절)을 기반으로 **AG-UI 프로토콜**(`@ag-ui/client`)과 **OpenUI**([thesysdev/openui](https://github.com/thesysdev/openui)) 생성형 UI 렌더러를 통합한 기본 챗봇 에이전트 템플릿입니다. 기존 공용 규칙(`.claude/rules/`)과 GitHub PR·CI 구성(`.github/`)을 함께 유지합니다.
+
+## 시작하기 (Agent UI)
+
+요구 환경: Node.js ≥ 22, pnpm (버전은 `package.json`의 `packageManager`)
+
+```sh
+pnpm install
+cp .env.example .env.local   # 선택: 외부 AG-UI 엔드포인트 URL 지정
+pnpm dev                     # http://127.0.0.1:3000
+```
+
+별도 백엔드 없이도 내장 데모 엔드포인트([`src/app/api/ag-ui/route.ts`](src/app/api/ag-ui/route.ts))가 표준 AG-UI SSE 이벤트(`RUN_*`, `REASONING_*`, `TOOL_CALL_*`, `TEXT_MESSAGE_*`)로 Markdown과 OpenUI Lang(대시보드, 폼, 비교표, 혼합 카드)을 실시간 스트리밍합니다. 외부 AG-UI 서버로 전환하려면 `.env.local`의 `NEXT_PUBLIC_AGUI_URL`을 지정하거나 화면 우측 상단 **외관 및 AG-UI 설정** 패널에서 URL을 변경하세요.
+
+응답 헤더의 CSP(`next.config.ts`)는 이미지 출처를 같은 출처·`data:`·`blob:`로 제한합니다. 모델 출력의 외부 이미지가 클릭 없이 데이터를 내보내는 경로가 되기 때문입니다. 외부 이미지 URL을 쓰는 에이전트(예: OpenUI 기본 프롬프트의 `picsum.photos`)는 이미지가 비어 보이므로, 필요하면 신뢰하는 출처만 `img-src`에 추가합니다.
+
+### 검증 명령
+
+```sh
+pnpm format:check  # Prettier
+pnpm check-types   # TypeScript 타입 검사
+pnpm lint          # ESLint
+pnpm test          # Vitest 단위 테스트 (AG-UI SSE & OpenUI Lang 파서 검증 포함)
+pnpm build         # Next.js 프로덕션 빌드
+```
 
 ## 새 프로젝트에 적용
 
-1. 이 폴더의 내용을 새 프로젝트 루트에 복사합니다. `.agents/`, `.claude/`, `.codex/`, `.github/` 등 숨김 폴더도 포함합니다. 기존 프로젝트에 적용할 때는 동명의 지침과 워크플로를 비교하고 필요한 항목을 병합합니다.
-2. 프로젝트 README에 지원 환경과 설치, 실행, 검증 명령을 기록합니다. 예를 들어 Go 프로젝트는 `go test ./...`, Python 프로젝트는 `pytest`처럼 실제로 사용하는 명령을 적습니다. 모노레포라면 하위 프로젝트의 `AGENTS.md`에 해당 범위의 명령과 제약을 둡니다. Claude Code에서도 하위 `AGENTS.md`를 적용하려면 같은 디렉터리의 `CLAUDE.md`에서 가져옵니다. [Claude Code 지침 문서](https://code.claude.com/docs/en/memory)
-3. 새 저장소의 작업은 루트에서 시작합니다. 작업을 등록하거나 재개할 때 Codex에서 `$start-task`, Claude Code에서 `/start-task`를 사용합니다. 구현과 확인을 마무리할 때는 각각 `$ship-task`, `/ship-task`를 사용합니다. 작업 파일은 스킬 없이도 직접 작성하고 이동할 수 있습니다.
+1. 이 폴더의 내용을 새 프로젝트 루트에 복사합니다. `.claude/`, `.github/` 등 숨김 폴더도 포함합니다. 기존 프로젝트에 적용할 때는 동명의 지침과 워크플로를 비교하고 필요한 항목을 병합합니다.
+2. 프로젝트 README에 지원 환경과 설치, 실행, 검증 명령을 기록하고 같은 명령을 [`ci.yml`](.github/workflows/ci.yml)의 `verify` job에 넣습니다. 모노레포라면 하위 프로젝트의 `AGENTS.md`에 해당 범위의 명령과 제약을 둡니다. Claude Code에서도 하위 `AGENTS.md`를 적용하려면 같은 디렉터리의 `CLAUDE.md`에서 가져옵니다. [Claude Code 지침 문서](https://code.claude.com/docs/en/memory)
+3. pstack을 설치합니다. Claude Code는 저장소를 열면 [`.claude/settings.json`](.claude/settings.json)이 `pstack@cursor-plugins` 설치를 제안합니다. Cursor에서는 `/add-plugin pstack`을 실행합니다. 처음 한 번 `/pstack:setup-pstack`(Cursor `/setup-pstack`)으로 모델을 고릅니다.
+4. 엄밀함이 필요한 작업은 `/pstack:poteto-mode`(Cursor `/poteto-mode`)로 시작합니다. 자세한 기준은 [pstack 규칙](.claude/rules/pstack.md)에 있습니다.
 
 ## 구성
 
 | 경로 | 내용 |
 | --- | --- |
-| [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) | 두 도구의 공용 지침 시작점. `CLAUDE.md`에서 `AGENTS.md`를 가져옵니다. |
-| [`.claude/rules/`](.claude/rules/) | 작업 추적, 리뷰, 현재 사양, ADR, 코드, 테스트, 보안, 커밋·PR 규칙 원본 |
-| [`.claude/agents/`](.claude/agents/), [`.codex/agents/`](.codex/agents/) | 각 도구에서 독립적인 코드 리뷰를 실행하는 `adversarial-reviewer` 정의 |
-| [`.agents/skills/`](.agents/skills/), [`.claude/skills/`](.claude/skills/) | `start-task`, `ship-task` 본문과 Claude Code용 호출 파일 |
-| [`agent-work/`](agent-work/README.md), [`docs/`](docs/README.md) | 작업별 체크포인트와 재개 메모, 현재 사양과 ADR을 관리하는 디렉터리 |
-| [`.github/`](.github/) | PR 템플릿, 공용 PR 검사, 생성 릴리스 노트 분류 설정 |
-
-두 도구에서 쓸 규칙은 `.claude/rules/`에 작성합니다. `AGENTS.md`가 공용 규칙을 읽도록 안내하고 `CLAUDE.md`에서도 같은 지침을 가져옵니다. 스킬 절차는 `.agents/skills/`에서 관리합니다. [Codex 스킬 문서](https://learn.chatgpt.com/docs/build-skills), [Claude Code 스킬 문서](https://code.claude.com/docs/en/skills)
-
-## 작업 체크포인트
-
-각 작업 파일의 `## 체크포인트`에 확인할 단계와 완료 근거를 적습니다. 에이전트는 시작·재개 시, 체크포인트를 마칠 때, 작업을 넘기기 전에 해당 파일을 검사합니다. 완료 처리에는 `--ready` 검사를 사용합니다. 검사 명령에는 `sh`와 `awk`가 필요합니다. [작업 운영 안내](agent-work/README.md)
+| [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) | 공용 지침 시작점. `CLAUDE.md`에서 `AGENTS.md`를 가져옵니다. |
+| [`.claude/rules/`](.claude/rules/) | pstack 사용, 코드, 테스트, 보안, 커밋·PR 규칙 원본 |
+| [`.claude/settings.json`](.claude/settings.json) | pstack 플러그인 마켓플레이스(`cursor/plugins`)와 활성화 설정 |
+| [`.github/`](.github/) | 전 템플릿 공용 GitHub kit 원본. PR 템플릿, CI 커밋 감사, PR 본문·제목·라벨 자동화, Dependabot, 생성 릴리스 노트 분류 설정 |
 
 ## 검증과 릴리스
 
-- 출고 시 프로젝트 README의 명령을 사용해 실제 변경을 검증합니다. Git 저장소에서 `git diff --check`와 `git diff --cached --check`로 공백 오류를 확인할 수 있습니다.
-- GitHub 공용 워크플로는 PR diff를 검사하고 Conventional Commits 제목 형식을 안내합니다. 프로젝트 빌드 및 테스트가 필요하면 해당 프로젝트의 워크플로에 명령을 추가합니다.
-- GitHub에서 릴리스 노트를 생성하면 `.github/release.yml`이 PR의 `type:` 라벨로 항목을 분류합니다. 저장소에서 분류에 사용할 라벨을 생성해 PR에 달면 됩니다. [GitHub 릴리스 노트 문서](https://docs.github.com/en/repositories/releasing-projects-on-github/automatically-generated-release-notes)
+- [`ci.yml`](.github/workflows/ci.yml)은 push·PR 범위의 커밋마다 Conventional Commits 형식과, 배포 산출물을 바꾸는 커밋이 `docs`·`ci` type으로 들어오지 않았는지 감사합니다. PR diff의 공백 오류도 검사합니다. 새 브랜치의 첫 push는 다른 원격 브랜치에 없는 커밋을 감사하고, 비교할 브랜치가 없으면(기본 브랜치의 첫 push 등) HEAD 커밋만 감사합니다. 감사 규칙은 [`commit-audit.mjs`](.github/scripts/commit-audit.mjs)에 있습니다. `verify` job은 위 검증 명령을 실행합니다.
+- [`pr-automation.yml`](.github/workflows/pr-automation.yml)은 PR 본문의 `## Changes`에 커밋 목록을 채우고, 커밋 type에 맞춰 `Why PR?` 항목을 체크하고, 변경 경로([`labeler.yml`](.github/labeler.yml))와 제목의 type으로 라벨을 붙입니다. 제목이나 커밋 제목의 `!`, 커밋 본문의 `BREAKING CHANGE:`가 있으면 `breaking-change` 라벨을 붙입니다.
+- PR 제목은 `<대표 커밋 제목> +N`으로 자동 관리합니다. 대표 커밋은 Conventional Commits 형식(git 되돌리기 `Revert "…"` 포함)의 커밋 중 `docs`·`ci`가 아니면서 호환성을 깨는(`!` 또는 `BREAKING CHANGE:`) 첫 커밋입니다. 없으면 차례로 `docs`·`ci`가 아닌 첫 커밋, 형식에 맞는 첫 커밋, 첫 커밋을 씁니다. `BREAKING CHANGE:`로만 표시된 변경은 squash 하면 footer가 사라지므로 제목에 `!`를 붙입니다. 자동화가 설정한 제목은 본문 맨 끝 줄 `<!-- pr-title: auto=… -->`에 기록되고, 현재 제목이 그 기록과 같을 때만 갱신합니다. 사람이 제목을 고치면 기록과 달라지므로 그대로 둡니다. 자동 관리를 끄려면 본문 맨 끝 줄에 `<!-- pr-title: manual -->`를 넣습니다(본문 중간의 표시는 글로 취급). 다시 켜려면 두 표시를 지우고 제목을 `<대표 커밋 제목> +N` 형태로 되돌립니다.
+- 머지 전 `+N`이 남아 있으면 기본 브랜치 이력에 그대로 들어가므로 제목을 다듬습니다. 저장소의 squash 커밋 메시지 설정이 PR 제목이면(커밋이 하나인 PR도 PR 제목을 쓰려면 이 설정이 필요합니다) 제목에 ` (#N)`이 붙어 기본 브랜치의 커밋이 됩니다. 그 결과를 커밋과 같은 규칙으로 PR 전체 변경에 대해 감사하고 위반하면 실패합니다. 길이 검사에서는 `+N`을 빼고 셉니다. 남아 있는 `+N` 자체는 경고만 내고, 형식·type 위반은 그대로 실패합니다. `COMMIT_AUDIT_STRICT`를 켜면 ` (#N)`까지 72자를 넘는 자동 제목도 실패하므로 제목을 줄입니다. fork PR도 감사합니다.
+- 워크플로의 action은 커밋 SHA로 고정합니다. [`dependabot.yml`](.github/dependabot.yml)이 매주 갱신 PR을 만듭니다.
+- GitHub에서 릴리스 노트를 생성하면 `.github/release.yml`이 PR의 `type:` 라벨로 항목을 분류합니다. [GitHub 릴리스 노트 문서](https://docs.github.com/en/repositories/releasing-projects-on-github/automatically-generated-release-notes)
+
+## 공용 GitHub kit
+
+이 저장소의 `.github/`는 Next.js, React, React Native, NestJS, FastAPI 템플릿이 함께 쓰는 PR·CI 구성의 원본입니다. 공용 부분을 고친 뒤 다른 템플릿에 반영합니다.
+
+```sh
+sh .github/sync-kit.sh --check ../nestjs-template ../nextjs-template   # 차이만 확인
+sh .github/sync-kit.sh ../nestjs-template ../nextjs-template           # 공용 파일과 섹션 복사
+```
+
+대상의 `.github`에 커밋 안 된 변경이 있으면 그 대상은 건너뜁니다(`--force`로 덮어쓰기). 마커가 없거나 여러 줄이면, 또는 PR 템플릿 구조가 다르면 수동 반영 항목으로 알리고 실패 코드로 끝납니다.
+
+| 범위 | 파일 |
+| --- | --- |
+| 전체 공용 | `pr-automation.yml`, `dependabot.yml`, `release.yml`, `.github/scripts/`의 `commit-audit`·`pr-body`·`release` 스크립트와 테스트 |
+| 공용 섹션 | `ci.yml`의 `commits`·`scripts` job, `labeler.yml`의 `# ─── 공용` 아래 |
+| 구조 공용 | `pull_request_template.md`의 헤딩과 체크박스. `Local checks` 명령 줄과 UI 확인 줄은 프로젝트마다 다릅니다. `--check`가 구조 차이를 알려 주면 직접 반영합니다. |
