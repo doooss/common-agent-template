@@ -1,20 +1,36 @@
-<!-- 제목 예시 `fix(parser): handle empty input` -->
+# What is this PR?
 
-## 변경 내용
+<!-- Title = Conventional Commits, e.g. `feat(<scope>): add ...` — the type label is applied automatically -->
+<!-- One sentence on what changed, then the key logic. Call out risk / deploy impact (env · data migration · build / deploy config) here -->
 
-<!-- 바꾼 이유와 사용자 또는 호출자가 관찰할 수 있는 변경을 적습니다. -->
-<!-- 호환성, 마이그레이션, 배포 영향이 있으면 함께 기록합니다. -->
+## Links
 
-## 검증
+<!-- Optional — issue, related PR or external ticket only. Do not list docs -->
 
-<!-- 실행한 명령 또는 수동 확인 방법과 결과를 적습니다. 생략한 검증은 이유를 남깁니다. -->
+## Why PR?
 
-## 관련 기록
+- [ ] New feature
+- [ ] Refactoring
+- [ ] Bug fix
+- [ ] Documentation
+- [ ] Build · package manager · dependency update
+- [ ] Code style (formatter)
+- [ ] Tests
+- [ ] UI
 
-<!-- 사용한 작업 기록 `agent-work/`, 현재 사양 `docs/specs/`, ADR `docs/adr/`에 링크합니다. -->
+## Changes
 
-## 머지 전 확인
+<!-- commits:start (auto-generated — overwritten on every push) -->
 
-- [ ] 변경된 동작과 예외를 검토했습니다.
-- [ ] 적용되는 사양과 ADR에 변경을 반영했습니다. 해당 사항이 없으면 이유를 기록했습니다.
-- [ ] 리뷰에서 확인된 문제를 처리하고 남은 위험을 기록했습니다.
+_The commit list is filled in automatically when the PR is opened or pushed._
+
+<!-- commits:end -->
+
+## Ship gate
+
+<!-- Work through `/pstack:poteto-mode`. Each item = evidence you ran, not a claim -->
+
+- [ ] Local checks — the check commands in README
+- [ ] Proved on the real artifact — ran it, not just "it compiles" (`principle-prove-it-works`)
+- [ ] Fresh-context review — blocking findings fixed (`/pstack:interrogate`)
+- [ ] Smallest change — no dead code, no restating comments (`/pstack:no-comments`)

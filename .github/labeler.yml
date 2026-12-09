@@ -1,0 +1,23 @@
+# actions/labeler v7 — 변경 경로 기반 PR 라벨 (pr-automation.yml).
+# type 라벨(type: feat 등)은 PR 제목에서 별도 부착.
+#
+# ─── 프로젝트별 — 앱 · 패키지 라벨 ───
+# 'app: <name>':
+#   - changed-files:
+#       - any-glob-to-any-file: apps/<name>/**
+
+# ─── 공용 (전 템플릿 동일 — common-agent-template 이 원본) ───
+'ci':
+  - changed-files:
+      - any-glob-to-any-file:
+          - .github/**
+          - docker/**
+
+'docs':
+  - changed-files:
+      - any-glob-to-any-file:
+          - '**/README.md'
+          - docs/**
+          - .claude/**
+          - AGENTS.md
+          - CLAUDE.md
