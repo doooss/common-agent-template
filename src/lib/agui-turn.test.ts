@@ -1,0 +1,162 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AguiStreamCallbacks } from './agui-client';
+
+type Subscriber = {
+  onTextMessageContentEvent?: (p: { event: { delta: string } }) => void;
+  onRunFinishedEvent?: () => void;
+  onRunErrorEvent?: (p: { event: { message: string; code?: string } }) => void;
+};
+let script: (s: Subscriber) => Promise<void>;
+
+vi.mock('@ag-ui/client', () => ({
+  HttpAgent: class {
+    runAgent(_params: unknown, subscriber: Subscriber) {
+      return script(subscriber);
+    }
+    abortRun() {}
+  },
+}));
+
+import { startAguiTurn } from './agui-client';
+
+const callbacks = () =>
+  ({
+    onThinkingDelta: vi.fn(),
+    onTextDelta: vi.fn(),
+    onToolCallStart: vi.fn(),
+    onToolCallArgs: vi.fn(),
+    onToolCallEnd: vi.fn(),
+    onToolCallResult: vi.fn(),
+    onFinish: vi.fn(),
+    onError: vi.fn(),
+  }) satisfies AguiStreamCallbacks;
+
+const run = async (cb: AguiStreamCallbacks) =>
+  startAguiTurn({
+    url: '/api/ag-ui',
+    threadId: 't',
+    messages: [],
+    callbacks: cb,
+  }).done;
+
+describe('startAguiTurn', () => {
+  beforeEach(() => {
+    script = async () => undefined;
+  });
+
+  it('completes only after RUN_FINISHED', async () => {
+    script = async (s) => {
+      s.onTextMessageContentEvent?.({ event: { delta: 'hi' } });
+      s.onRunFinishedEvent?.();
+    };
+    const cb = callbacks();
+    await run(cb);
+    expect(cb.onFinish).toHaveBeenCalledWith('completed');
+    expect(cb.onError).not.toHaveBeenCalled();
+  });
+
+  it('treats a stream that closes without RUN_FINISHED as a cut-off transport failure', async () => {
+    script = async (s) => {
+      s.onTextMessageContentEvent?.({ event: { delta: 'root = Card([h' } });
+    };
+    const cb = callbacks();
+    await run(cb);
+    expect(cb.onFinish).not.toHaveBeenCalled();
+    expect(cb.onError).toHaveBeenCalledWith(
+      expect.stringMatching(/완료/),
+      'transport',
+    );
+  });
+
+  it('labels a RUN_ERROR from the agent as a run error, and fetch failures as transport', async () => {
+    script = async (s) => {
+      s.onRunErrorEvent?.({ event: { message: 'backend exploded' } });
+    };
+    const runErr = callbacks();
+    await run(runErr);
+    expect(runErr.onError).toHaveBeenCalledWith('backend exploded', 'run');
+
+    script = async () => {
+      throw new Error('network error');
+    };
+    const netErr = callbacks();
+    await run(netErr);
+    expect(netErr.onError).toHaveBeenCalledWith('network error', 'transport');
+  });
+
+  it('treats a client-side abort RUN_ERROR as a transport failure', async () => {
+    script = async (s) => {
+      s.onRunErrorEvent?.({ event: { message: 'aborted', code: 'abort' } });
+    };
+    const cb = callbacks();
+    await run(cb);
+    expect(cb.onError).toHaveBeenCalledWith(expect.any(String), 'transport');
+  });
+
+  it('ignores events after the run settled (a second run in the same stream)', async () => {
+    script = async (s) => {
+      s.onTextMessageContentEvent?.({ event: { delta: 'a' } });
+      s.onRunFinishedEvent?.();
+      s.onTextMessageContentEvent?.({ event: { delta: 'b' } });
+    };
+    const cb = callbacks();
+    await run(cb);
+    expect(cb.onTextDelta).toHaveBeenCalledTimes(1);
+    expect(cb.onFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports an empty event stream as an incomplete answer', async () => {
+    script = async () => {
+      const error = new Error('no elements in sequence');
+      error.name = 'EmptyError';
+      throw error;
+    };
+    const cb = callbacks();
+    await run(cb);
+    expect(cb.onError).toHaveBeenCalledWith(
+      expect.stringMatching(/완료/),
+      'transport',
+    );
+  });
+
+  it('reports aborted once and no error when the run settles after abort()', async () => {
+    let fail!: (e: Error) => void;
+    script = () => new Promise((_, reject) => (fail = reject));
+    const cb = callbacks();
+    const turn = startAguiTurn({
+      url: '/api/ag-ui',
+      threadId: 't',
+      messages: [],
+      callbacks: cb,
+    });
+    turn.abort();
+    fail(new Error('AbortError'));
+    await turn.done;
+    expect(cb.onFinish).toHaveBeenCalledTimes(1);
+    expect(cb.onFinish).toHaveBeenCalledWith('aborted');
+    expect(cb.onError).not.toHaveBeenCalled();
+  });
+
+  it('ignores the abort RUN_ERROR that follows our own abort()', async () => {
+    let emit!: () => void;
+    script = (s) =>
+      new Promise<void>((resolve) => {
+        emit = () => {
+          s.onRunErrorEvent?.({ event: { message: 'aborted', code: 'abort' } });
+          resolve();
+        };
+      });
+    const cb = callbacks();
+    const turn = startAguiTurn({
+      url: '/api/ag-ui',
+      threadId: 't',
+      messages: [],
+      callbacks: cb,
+    });
+    turn.abort();
+    emit();
+    await turn.done;
+    expect(cb.onFinish).toHaveBeenCalledWith('aborted');
+    expect(cb.onError).not.toHaveBeenCalled();
+  });
+});

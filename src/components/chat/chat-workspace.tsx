@@ -1,0 +1,372 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Menu,
+  PanelLeftOpen,
+  SlidersHorizontal,
+  SquarePen,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { ControlTooltip } from '@/components/ui/tooltip';
+import { ThemeToggle } from '@/components/theme/theme-toggle';
+import { useChatStore } from '@/stores/chat-store';
+import {
+  useWorkspaceViewStore,
+  workspaceViewDefaults,
+  workspaceViewRanges,
+} from '@/stores/workspace-view-store';
+import { ConversationSidebar } from './conversation-sidebar';
+import { PaneDivider } from './pane-divider';
+import { ChatEmptyState } from './chat-empty-state';
+import { MessageItem } from './message-item';
+import { ChatInput } from './chat-input';
+import { AppearancePanel } from '@/components/settings/appearance-panel';
+import styles from './conversation-layout.module.css';
+
+const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME?.trim() || 'Agent Studio';
+const BOTTOM_PIN_THRESHOLD_PX = 64;
+
+export function ChatWorkspace() {
+  const {
+    conversations,
+    activeConversationId,
+    isStreaming,
+    hydrate,
+    startNewChat,
+    selectConversation,
+    renameConversation,
+    deleteConversation,
+    sendMessage,
+    regenerateLastResponse,
+    stopStreaming,
+    remoteLiveMessageIds,
+  } = useChatStore();
+
+  const roomWidth = useWorkspaceViewStore((state) => state.roomWidth);
+  const sidebarCollapsed = useWorkspaceViewStore(
+    (state) => state.sidebarCollapsed,
+  );
+  const aguiUrl = useWorkspaceViewStore((state) => state.aguiUrl);
+  const setView = useWorkspaceViewStore((state) => state.setView);
+
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+
+  const mainScrollRef = useRef<HTMLElement>(null);
+  const scrollEndRef = useRef<HTMLDivElement>(null);
+  const pinnedToBottomRef = useRef(true);
+  const mobileMenuOpenerRef = useRef<HTMLButtonElement>(null);
+  const expandSidebarButtonRef = useRef<HTMLButtonElement>(null);
+  const collapseSidebarButtonRef = useRef<HTMLButtonElement>(null);
+  const appearanceOpenerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    hydrate();
+  }, [hydrate]);
+
+  const closeMobileSidebar = useCallback(() => {
+    setMobileSidebarOpen(false);
+    requestAnimationFrame(() =>
+      mobileMenuOpenerRef.current?.focus({ preventScroll: true }),
+    );
+  }, []);
+
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 768px)');
+    const onChange = () => {
+      if (media.matches) setMobileSidebarOpen(false);
+    };
+    onChange();
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'b') {
+        event.preventDefault();
+        if (window.matchMedia('(min-width: 768px)').matches) {
+          const nextCollapsed =
+            !useWorkspaceViewStore.getState().sidebarCollapsed;
+          setView({ sidebarCollapsed: nextCollapsed });
+          requestAnimationFrame(() => {
+            if (nextCollapsed) {
+              expandSidebarButtonRef.current?.focus({ preventScroll: true });
+            } else {
+              collapseSidebarButtonRef.current?.focus({ preventScroll: true });
+            }
+          });
+        } else {
+          setMobileSidebarOpen((prev) => {
+            if (prev) {
+              requestAnimationFrame(() =>
+                mobileMenuOpenerRef.current?.focus({ preventScroll: true }),
+              );
+            }
+            return !prev;
+          });
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [setView]);
+
+  const activeConversation =
+    conversations.find((c) => c.id === activeConversationId) ?? null;
+  const messages = activeConversation?.messages ?? [];
+  const lastMessage = messages[messages.length - 1];
+  const lastPartSignature = lastMessage
+    ? lastMessage.parts
+        .map((part) =>
+          part.type === 'tool'
+            ? `${part.id}:${part.toolCall.status}:${part.toolCall.rawArgs.length}:${part.toolCall.result?.length ?? 0}`
+            : `${part.id}:${part.content.length}`,
+        )
+        .join('|')
+    : '';
+
+  useEffect(() => {
+    pinnedToBottomRef.current = true;
+  }, [activeConversationId]);
+
+  useEffect(() => {
+    if (!pinnedToBottomRef.current) return;
+    const container = mainScrollRef.current;
+    if (container) {
+      container.scrollTop = container.scrollHeight;
+    } else {
+      scrollEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+    }
+  }, [messages.length, lastMessage?.content, lastPartSignature, isStreaming]);
+
+  const handleMainScroll = useCallback(() => {
+    const container = mainScrollRef.current;
+    if (!container) return;
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    pinnedToBottomRef.current = distanceFromBottom <= BOTTOM_PIN_THRESHOLD_PX;
+  }, []);
+
+  const handleSend = useCallback(
+    (content: string) => {
+      pinnedToBottomRef.current = true;
+      sendMessage(content);
+    },
+    [sendMessage],
+  );
+
+  const handleRegenerate = useCallback(() => {
+    pinnedToBottomRef.current = true;
+    regenerateLastResponse();
+  }, [regenerateLastResponse]);
+
+  const headerTitle = activeConversation?.title ?? '새 대화';
+
+  return (
+    <div
+      data-app-frame
+      className={`${styles.layout} flex h-dvh min-h-0 min-w-0 overflow-clip`}
+    >
+      {(!sidebarCollapsed || mobileSidebarOpen) && (
+        <ConversationSidebar
+          appName={APP_NAME}
+          conversations={conversations}
+          activeConversationId={activeConversationId}
+          width={roomWidth}
+          mobileOpen={mobileSidebarOpen}
+          collapseButtonRef={collapseSidebarButtonRef}
+          onCloseMobile={closeMobileSidebar}
+          onCollapse={() => {
+            setView({ sidebarCollapsed: true });
+            requestAnimationFrame(() =>
+              expandSidebarButtonRef.current?.focus({ preventScroll: true }),
+            );
+          }}
+          onNewChat={startNewChat}
+          onSelect={selectConversation}
+          onRename={renameConversation}
+          onDelete={deleteConversation}
+        />
+      )}
+
+      {!sidebarCollapsed && (
+        <div className="hidden md:flex">
+          <PaneDivider
+            label="대화 목록 너비 조절"
+            controls="workspace-conversations"
+            value={roomWidth}
+            min={workspaceViewRanges.roomWidth.min}
+            max={workspaceViewRanges.roomWidth.max}
+            defaultWidth={workspaceViewDefaults.roomWidth}
+            onResize={(nextWidth) => setView({ roomWidth: nextWidth })}
+          />
+        </div>
+      )}
+
+      <div className="flex min-h-0 min-w-0 flex-1 overflow-clip">
+        <section
+          aria-label="에이전트 대화"
+          className={`${styles.readingRegion} flex min-h-0 min-w-0 flex-1 flex-col`}
+        >
+          <header
+            className={`${styles.toolbar} flex shrink-0 items-center justify-between gap-2 px-3`}
+          >
+            <div className="flex min-w-0 items-center gap-1.5">
+              <Button
+                ref={mobileMenuOpenerRef}
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setMobileSidebarOpen(true)}
+                aria-label="대화 목록 열기"
+                className="md:hidden"
+              >
+                <Menu aria-hidden="true" />
+              </Button>
+
+              {sidebarCollapsed && (
+                <>
+                  <ControlTooltip label="사이드바 펼치기 (⌘B)">
+                    <Button
+                      ref={expandSidebarButtonRef}
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => {
+                        setView({ sidebarCollapsed: false });
+                        requestAnimationFrame(() =>
+                          collapseSidebarButtonRef.current?.focus({
+                            preventScroll: true,
+                          }),
+                        );
+                      }}
+                      aria-label="사이드바 펼치기"
+                      className="hidden md:inline-flex"
+                    >
+                      <PanelLeftOpen aria-hidden="true" />
+                    </Button>
+                  </ControlTooltip>
+                  <ControlTooltip label="새 대화">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={startNewChat}
+                      aria-label="새 대화"
+                      className="hidden md:inline-flex"
+                    >
+                      <SquarePen aria-hidden="true" />
+                    </Button>
+                  </ControlTooltip>
+                </>
+              )}
+
+              <h1
+                data-chat-room-heading
+                tabIndex={-1}
+                className="text-heading text-foreground min-w-0 truncate outline-none"
+                title={headerTitle}
+              >
+                {headerTitle}
+              </h1>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1">
+              <Badge
+                variant="outline"
+                title={aguiUrl}
+                className="hidden max-w-[14rem] truncate font-mono sm:inline-flex"
+              >
+                {aguiUrl}
+              </Badge>
+              <ThemeToggle variant="icon" />
+              <ControlTooltip label="화면 및 AG-UI 설정">
+                <Button
+                  ref={appearanceOpenerRef}
+                  type="button"
+                  variant={appearanceOpen ? 'secondary' : 'ghost'}
+                  size="icon-sm"
+                  onClick={() => setAppearanceOpen((prev) => !prev)}
+                  aria-label="화면 및 AG-UI 설정"
+                  aria-expanded={appearanceOpen}
+                >
+                  <SlidersHorizontal aria-hidden="true" />
+                </Button>
+              </ControlTooltip>
+            </div>
+          </header>
+
+          <main
+            ref={mainScrollRef}
+            onScroll={handleMainScroll}
+            aria-label="대화 내용"
+            className={`${styles.scrollGutter} flex min-h-0 flex-1 scrollbar-thin flex-col overflow-y-auto`}
+          >
+            <div
+              data-reading-column="messages"
+              className={`${styles.readingColumn} flex min-h-full flex-col py-4`}
+            >
+              {messages.length === 0 ? (
+                <ChatEmptyState
+                  appName={APP_NAME}
+                  aguiUrl={aguiUrl}
+                  onSelectPrompt={handleSend}
+                />
+              ) : (
+                <div className="divide-workspace-divider/50 flex-1 divide-y">
+                  {messages.map((message, index) => (
+                    <MessageItem
+                      key={message.id}
+                      message={
+                        // 다른 탭이 아직 생성 중 — 저장된 빈 · 중단 표시 대신 생성 중으로 보이고 다시 생성을 막는다
+                        remoteLiveMessageIds.includes(message.id)
+                          ? { ...message, isStreaming: true, error: undefined }
+                          : message
+                      }
+                      canRegenerate={
+                        !isStreaming &&
+                        message.role === 'assistant' &&
+                        index === messages.length - 1 &&
+                        !remoteLiveMessageIds.includes(message.id)
+                      }
+                      onRegenerate={handleRegenerate}
+                      onActionMessage={handleSend}
+                    />
+                  ))}
+                  <div ref={scrollEndRef} />
+                </div>
+              )}
+            </div>
+          </main>
+
+          <footer
+            data-workspace-footer="chat"
+            className={`${styles.chatFooter} relative z-10 shrink-0 overflow-visible py-3`}
+          >
+            <div
+              data-reading-column="composer"
+              className={styles.readingColumn}
+            >
+              <ChatInput
+                onSend={handleSend}
+                onStop={stopStreaming}
+                onNewChat={startNewChat}
+                isStreaming={isStreaming}
+              />
+            </div>
+          </footer>
+        </section>
+
+        {appearanceOpen && (
+          <AppearancePanel
+            openerRef={appearanceOpenerRef}
+            onClose={() => setAppearanceOpen(false)}
+          />
+        )}
+      </div>
+    </div>
+  );
+}

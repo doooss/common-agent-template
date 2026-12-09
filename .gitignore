@@ -6,3 +6,10 @@ CLAUDE.local.md
 !.env.example
 !.env.sample
 !.env.template
+node_modules/
+.pnpm-store/
+.next/
+out/
+coverage/
+next-env.d.ts
+*.tsbuildinfo
