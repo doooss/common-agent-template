@@ -8,7 +8,7 @@
 #   수동 반영이 남으면(마커 없음 · PR 템플릿 구조 차이) 복사 모드도 exit 1
 #
 # 공용 파일 (통째로 동일)
-#   .github/dependabot.yml · .github/release.yml · .github/workflows/pr-automation.yml · .github/scripts/{kit}.mjs (+ .test.mjs)
+#   .github/dependabot.yml · .github/release.yml · .github/SECURITY.md · .github/workflows/pr-automation.yml · .github/scripts/{kit}.mjs (+ .test.mjs)
 # 공용 섹션 (마커 기준)
 #   .github/workflows/ci.yml   맨 앞 ~ `# ─── 프로젝트별` 줄  (commits · scripts job)
 #   .github/labeler.yml        `# ─── 공용` 줄 ~ 끝          (ci · docs)
@@ -110,7 +110,7 @@ while IFS= read -r target; do
     continue
   fi
 
-  for f in dependabot.yml release.yml workflows/pr-automation.yml; do
+  for f in dependabot.yml release.yml SECURITY.md workflows/pr-automation.yml; do
     apply "$target/.github/$f" "$SRC/.github/$f"
   done
   for s in $KIT_SCRIPTS; do

@@ -50,6 +50,7 @@ pnpm build         # Next.js 프로덕션 빌드
 - 머지 전 `+N`이 남아 있으면 기본 브랜치 이력에 그대로 들어가므로 제목을 다듬습니다. 저장소의 squash 커밋 메시지 설정이 PR 제목이면(커밋이 하나인 PR도 PR 제목을 쓰려면 이 설정이 필요합니다) 제목에 ` (#N)`이 붙어 기본 브랜치의 커밋이 됩니다. 그 결과를 커밋과 같은 규칙으로 PR 전체 변경에 대해 감사하고 위반하면 실패합니다. 길이 검사에서는 `+N`을 빼고 셉니다. 남아 있는 `+N` 자체는 경고만 내고, 형식·type 위반은 그대로 실패합니다. `COMMIT_AUDIT_STRICT`를 켜면 ` (#N)`까지 72자를 넘는 자동 제목도 실패하므로 제목을 줄입니다. fork PR도 감사합니다.
 - 워크플로의 action은 커밋 SHA로 고정합니다. [`dependabot.yml`](.github/dependabot.yml)이 매주 갱신 PR을 만듭니다.
 - GitHub에서 릴리스 노트를 생성하면 `.github/release.yml`이 PR의 `type:` 라벨로 항목을 분류합니다. [GitHub 릴리스 노트 문서](https://docs.github.com/en/repositories/releasing-projects-on-github/automatically-generated-release-notes)
+- [`SECURITY.md`](.github/SECURITY.md)는 취약점 제보 경로를 GitHub 비공개 취약점 제보로 안내합니다. 이 기능은 공개 저장소에서만 쓸 수 있습니다. 공개 저장소는 **Settings → Advanced Security → Private vulnerability reporting**을 켭니다. 꺼져 있으면 제보 버튼이 보이지 않습니다. 비공개 저장소는 제보 경로를 팀 연락처로 바꾸거나 파일을 지웁니다. 접수 목표(영업일 3일)와 지원 버전 문구도 저장소 운영에 맞게 고칩니다.
 
 ## 공용 GitHub kit
 
@@ -64,6 +65,6 @@ sh .github/sync-kit.sh ../nestjs-template ../nextjs-template           # 공용 
 
 | 범위 | 파일 |
 | --- | --- |
-| 전체 공용 | `pr-automation.yml`, `dependabot.yml`, `release.yml`, `.github/scripts/`의 `commit-audit`·`pr-body`·`release`·`md-links`·`pins` 스크립트와 테스트 |
+| 전체 공용 | `pr-automation.yml`, `dependabot.yml`, `release.yml`, `SECURITY.md`, `.github/scripts/`의 `commit-audit`·`pr-body`·`release`·`md-links`·`pins` 스크립트와 테스트 |
 | 공용 섹션 | `ci.yml`의 `commits`·`scripts` job, `labeler.yml`의 `# ─── 공용` 아래 |
 | 구조 공용 | `pull_request_template.md`의 헤딩과 체크박스. `Local checks` 명령 줄과 UI 확인 줄은 프로젝트마다 다릅니다. `--check`가 구조 차이를 알려 주면 직접 반영합니다. |
