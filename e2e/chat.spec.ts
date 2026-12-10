@@ -1,3 +1,4 @@
+import { statePayload } from '../src/gallery/states';
 import { composer, expect, messageAlert, send, test } from './fixtures';
 
 test.beforeEach(async ({ page }) => {
@@ -10,7 +11,9 @@ test('streams a tool call and the answer', async ({ page }) => {
   const card = page.getByRole('button', { name: /Search Docs/ });
   await expect(card).toContainText('완료');
   await card.click();
-  await expect(page.getByText('{"hits":3}')).toBeVisible();
+  await expect(
+    page.getByText(statePayload('tool-call', 'completed').result!),
+  ).toBeVisible();
   await expect(page.getByText('문서 3건을 찾았습니다.')).toBeVisible();
   await expect(page.getByRole('button', { name: '메시지 전송' })).toBeVisible();
 });

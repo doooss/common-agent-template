@@ -58,6 +58,7 @@ An AG-UI event reaches the screen through five layers. Change them in this order
 - `src/lib/agui-turn.test.ts`: mocked `HttpAgent` event sequences, including events after `RUN_FINISHED`. Add the new handler to its mock `Subscriber` type and to the `callbacks()` factory.
 - `src/stores/chat-store.test.ts`: the reducer, `normalizeStoredConversations` with malformed input, reload, and the `cross-tab sync` block.
 - `src/components/chat/message-item.test.tsx` and `src/app/api/ag-ui/route.test.ts`.
+- Add a state with the new part to `src/gallery/states/message.ts` (or `tool-call.ts`). The gallery (`/gallery`) shows it, and `src/gallery/states.test.tsx` and the e2e gallery spec render it and fail on any console error.
 - Run `pnpm test`, `pnpm check-types` and `pnpm lint`.
 - Run `pnpm dev` and send a prompt that triggers the demo scenario. Reload during streaming and after it ends, and check a second tab.
   - While the first tab streams, a second tab shows only the generating indicator (`remoteLiveMessageIds`). The content arrives once the first tab saves on finish, error or pagehide.

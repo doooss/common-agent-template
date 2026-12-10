@@ -16,6 +16,8 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     trace: 'on-first-retry',
+    // 서버(로컬 · CI)와 다른 시간대 — 시각을 서버에서 그려 hydration 이 어긋나면 콘솔 오류로 잡힌다
+    timezoneId: 'Pacific/Honolulu',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {

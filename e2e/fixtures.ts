@@ -1,5 +1,6 @@
 import { test as base, expect, type Page, type Route } from '@playwright/test';
 import { EventType, type BaseEvent } from '@ag-ui/core';
+import { statePayload } from '../src/gallery/states';
 
 // 결정론적 AG-UI 흉내 — 앱이 보내는 /api/ag-ui 요청을 가로채 마지막 사용자 메시지의 키워드로 시나리오를 고르고
 // 정해진 SSE 이벤트를 돌려준다. 모델 · 네트워크 없이 도구 호출, 중간 오류, 끊긴 스트림, 중지를 재현한다.
@@ -26,28 +27,32 @@ const finished = ({ threadId, runId }: { threadId: string; runId: string }) =>
 export const SCENARIOS: [keyword: string, Scenario][] = [
   [
     '도구',
-    (ids) => [
-      started(ids),
-      {
-        type: EventType.TOOL_CALL_START,
-        toolCallId: 'tc-1',
-        toolCallName: 'search_docs',
-      } as BaseEvent,
-      {
-        type: EventType.TOOL_CALL_ARGS,
-        toolCallId: 'tc-1',
-        delta: '{"query":"AG-UI"}',
-      } as BaseEvent,
-      { type: EventType.TOOL_CALL_END, toolCallId: 'tc-1' } as BaseEvent,
-      {
-        type: EventType.TOOL_CALL_RESULT,
-        messageId: 'tool-msg-1',
-        toolCallId: 'tc-1',
-        content: '{"hits":3}',
-      } as BaseEvent,
-      ...text('m-1', '문서 3건을 ', '찾았습니다.'),
-      finished(ids),
-    ],
+    // 도구 카드는 갤러리의 'completed' 상태와 같은 데이터로 흘려보낸다
+    (ids) => {
+      const tool = statePayload('tool-call', 'completed');
+      return [
+        started(ids),
+        {
+          type: EventType.TOOL_CALL_START,
+          toolCallId: tool.id,
+          toolCallName: tool.name,
+        } as BaseEvent,
+        {
+          type: EventType.TOOL_CALL_ARGS,
+          toolCallId: tool.id,
+          delta: tool.rawArgs,
+        } as BaseEvent,
+        { type: EventType.TOOL_CALL_END, toolCallId: tool.id } as BaseEvent,
+        {
+          type: EventType.TOOL_CALL_RESULT,
+          messageId: 'tool-msg-1',
+          toolCallId: tool.id,
+          content: tool.result,
+        } as BaseEvent,
+        ...text('m-1', '문서 3건을 ', '찾았습니다.'),
+        finished(ids),
+      ];
+    },
   ],
   [
     '오류',
