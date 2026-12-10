@@ -40,6 +40,7 @@ pnpm build         # Next.js 프로덕션 빌드
 | [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) | 공용 지침 시작점. `CLAUDE.md`에서 `AGENTS.md`를 가져옵니다. |
 | [`.claude/rules/`](.claude/rules/) | pstack 사용, 코드, 테스트, 보안, 커밋·PR 규칙 원본 |
 | [`.claude/settings.json`](.claude/settings.json) | pstack 플러그인 마켓플레이스(`cursor/plugins`)와 활성화 설정 |
+| [`.claude/launch.json`](.claude/launch.json) | Claude 데스크톱 앱 미리보기의 dev 서버 설정(`pnpm dev`). 포트가 겹치면 Claude가 `runtimeArgs`의 `-p`를 빈 포트로 바꿉니다. 이 앱 전용이므로 다른 프로젝트에 복사하면 dev 명령과 포트에 맞게 고치거나 지웁니다. 비밀 값은 넣지 않습니다. |
 | [`.github/`](.github/) | 전 템플릿 공용 GitHub kit 원본. PR 템플릿, CI 커밋 감사, PR 본문·제목·라벨 자동화, Dependabot, 생성 릴리스 노트 분류 설정 |
 
 ## 검증과 릴리스
