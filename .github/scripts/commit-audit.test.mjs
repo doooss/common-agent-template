@@ -18,6 +18,9 @@ import {
   rangeFromEvent,
   renderSummary,
 } from './commit-audit.mjs';
+import { isolateGit } from './test-env.mjs';
+
+isolateGit();
 
 const SCRIPT = join(
   dirname(fileURLToPath(import.meta.url)),

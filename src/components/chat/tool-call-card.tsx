@@ -10,20 +10,16 @@ import {
   XCircle,
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
+import { humanizeTool, lineText } from '@/lib/humanize-tool';
 import { cn } from '@/lib/utils';
 import type { ChatToolCall } from '@/types/chat';
-
-function formatToolName(name: string): string {
-  return name
-    .replace(/[_-]+/g, ' ')
-    .replace(/\b\w/g, (char) => char.toUpperCase());
-}
 
 export function ToolCallCard({ toolCall }: { toolCall: ChatToolCall }) {
   const [expanded, setExpanded] = useState(false);
   const isRunning =
     toolCall.status === 'running' || toolCall.status === 'pending';
   const isError = toolCall.status === 'error';
+  const line = humanizeTool(toolCall.name, toolCall.args);
 
   const argsText = toolCall.args
     ? JSON.stringify(toolCall.args, null, 2)
@@ -51,8 +47,13 @@ export function ToolCallCard({ toolCall }: { toolCall: ChatToolCall }) {
             )}
             aria-hidden="true"
           />
-          <span className="text-body truncate font-medium">
-            {formatToolName(toolCall.name)}
+          <span
+            className="text-body truncate"
+            title={`${lineText(line)} (${toolCall.name})`}
+          >
+            {line.pre}
+            {line.obj && <strong className="font-medium">{line.obj}</strong>}
+            {line.post}
           </span>
           <span className="text-muted-foreground text-meta">
             {isRunning ? '실행 중' : isError ? '오류' : '완료'}
@@ -95,6 +96,9 @@ export function ToolCallCard({ toolCall }: { toolCall: ChatToolCall }) {
 
       {expanded && (
         <div className="border-border space-y-2 border-t px-3 py-2.5">
+          <p className="text-muted-foreground text-meta">
+            도구 <code className="font-mono">{toolCall.name}</code>
+          </p>
           {argsText && (
             <div>
               <p className="text-muted-foreground text-meta mb-1 font-medium">

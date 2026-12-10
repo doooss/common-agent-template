@@ -29,6 +29,7 @@ vi.mock('@/lib/agui-client', () => ({
   }),
 }));
 
+import { loadDraft, saveDraft } from '@/lib/composer-draft';
 import { normalizeStoredConversations, useChatStore } from './chat-store';
 
 describe('chat-store', () => {
@@ -74,6 +75,28 @@ describe('chat-store', () => {
     expect(useChatStore.getState().isStreaming).toBe(false);
   });
 
+  it('on load, prunes drafts of deleted conversations but keeps unlisted ones', () => {
+    window.localStorage.setItem(
+      'agent-studio.conversations.deleted.v1',
+      JSON.stringify(['gone']),
+    );
+    saveDraft('gone', '지운 대화 초안');
+    // 목록을 못 읽었거나 다른 탭이 아직 저장하지 않은 대화의 초안은 남긴다
+    saveDraft('other-tab', '다른 탭 초안');
+    useChatStore.getState().hydrate();
+    expect(loadDraft('gone')).toBe('');
+    expect(loadDraft('other-tab')).toBe('다른 탭 초안');
+  });
+
+  it('drops the unsent draft of a deleted conversation', () => {
+    useChatStore.getState().sendMessage('첫 대화');
+    const id = useChatStore.getState().activeConversationId!;
+    mockRuns[0]!.callbacks.onFinish('completed');
+    saveDraft(id, '보내지 않은 글');
+    useChatStore.getState().deleteConversation(id);
+    expect(loadDraft(id)).toBe('');
+  });
+
   it('transitions running tool calls to error when stream is aborted', () => {
     useChatStore.getState().sendMessage('지표 조회');
     const run = mockRuns[0]!;
@@ -85,6 +108,34 @@ describe('chat-store', () => {
     const toolPart = assistant.parts.find((p) => p.type === 'tool');
     expect(toolPart?.type === 'tool' && toolPart.toolCall.status).toBe('error');
     expect(useChatStore.getState().isStreaming).toBe(false);
+  });
+
+  it('keeps the latest plan on the answer and restores it from storage', () => {
+    useChatStore.getState().sendMessage('지표 조회');
+    const run = mockRuns[0]!;
+    run.callbacks.onPlan([{ content: '조회', status: 'in_progress' }]);
+    run.callbacks.onPlan([{ content: '조회', status: 'done' }]);
+    run.callbacks.onFinish('completed');
+    const conv = useChatStore.getState().conversations[0]!;
+    expect(conv.messages[1]!.plan).toEqual([
+      { content: '조회', status: 'done' },
+    ]);
+    const [restored] = normalizeStoredConversations([
+      {
+        ...conv,
+        messages: [
+          {
+            ...conv.messages[1]!,
+            plan: [{ content: '조회', status: 'bogus' }],
+          },
+          { id: 'x', role: 'assistant', content: 'a', plan: 'not a plan' },
+        ],
+      },
+    ]);
+    expect(restored!.messages[0]!.plan).toEqual([
+      { content: '조회', status: 'pending' },
+    ]);
+    expect(restored!.messages[1]).not.toHaveProperty('plan');
   });
 
   it('marks an answer stopped before any text so it can be regenerated', () => {

@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CornerDownLeft, Send, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { loadDraft, saveDraft } from '@/lib/composer-draft';
 import { cn } from '@/lib/utils';
 import styles from './conversation-layout.module.css';
 
@@ -44,6 +45,8 @@ interface ChatInputProps {
   onStop: () => void;
   onNewChat: () => void;
   isStreaming: boolean;
+  /** 입력 초안을 저장할 대화 키 — 대화 id, 새 대화는 NEW_CONVERSATION_DRAFT */
+  draftKey: string;
 }
 
 export function ChatInput({
@@ -51,8 +54,28 @@ export function ChatInput({
   onStop,
   onNewChat,
   isStreaming,
+  draftKey,
 }: ChatInputProps) {
-  const [value, setValue] = useState('');
+  // 글과 그 글이 속한 대화 키를 함께 둔다 — 키가 바뀐 직후의 입력이 다른 대화의 초안으로 저장되지 않게
+  const [draft, setDraft] = useState({ key: draftKey, value: '' });
+  if (draft.key !== draftKey) {
+    // 대화가 바뀌면 렌더 중에 그 대화의 초안으로 맞춘다(첫 렌더 뒤에만 일어나므로 SSR 과 어긋나지 않는다)
+    setDraft({ key: draftKey, value: loadDraft(draftKey) });
+  }
+  const value = draft.value;
+  // 바꿀 때마다 그 대화의 초안으로 저장한다 — 탭이 닫혀도 남게
+  const setValue = (next: string) => {
+    setDraft({ key: draft.key, value: next });
+    saveDraft(draft.key, next);
+  };
+
+  // 첫 마운트: 저장된 초안을 불러온다. SSR 과 첫 렌더가 어긋나지 않게 effect 에서 읽는다
+  useEffect(() => {
+    setDraft((current) => ({
+      key: current.key,
+      value: current.value || loadDraft(current.key),
+    }));
+  }, []);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const listboxId = useId();

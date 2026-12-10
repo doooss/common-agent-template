@@ -2,6 +2,7 @@
 
 import { memo, useState } from 'react';
 import { AlertCircle, RefreshCw, User } from 'lucide-react';
+import { plainNarration, textPartMode } from '@/lib/stream-gate';
 import { cn } from '@/lib/utils';
 import { parseMessageSegments } from '@/lib/openui-detect';
 import type { ChatMessage, ChatToolCall } from '@/types/chat';
@@ -146,11 +147,29 @@ export const MessageItem = memo(function MessageItem({
   const isUser = message.role === 'user';
   const isStreaming = Boolean(message.isStreaming);
   const parts = message.parts;
+  // 짧은 서술을 보류 중이면 그 자리(부분들 뒤)에 생성 중 표시를 둔다(stream-gate)
+  const holding =
+    !isUser &&
+    isStreaming &&
+    parts.some((_, index) => textPartMode(parts, index, true) === 'hold');
   const showPlaceholder =
     !isUser &&
     isStreaming &&
-    parts.length === 0 &&
-    message.content.length === 0;
+    ((parts.length === 0 && message.content.length === 0) || holding);
+  const placeholder = (
+    <div
+      className="bg-muted inline-flex items-center gap-2 rounded-lg px-3 py-2"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="flex gap-1" aria-hidden="true">
+        <span className="bg-muted-foreground/50 h-1.5 w-1.5 animate-bounce rounded-full [animation-delay:0ms]" />
+        <span className="bg-muted-foreground/50 h-1.5 w-1.5 animate-bounce rounded-full [animation-delay:150ms]" />
+        <span className="bg-muted-foreground/50 h-1.5 w-1.5 animate-bounce rounded-full [animation-delay:300ms]" />
+      </div>
+      <span className="text-muted-foreground text-meta">생각하는 중...</span>
+    </div>
+  );
   const formattedTime = formatTimestamp(message.createdAt);
   const interrupted = !isStreaming && Boolean(message.error);
 
@@ -183,22 +202,7 @@ export const MessageItem = memo(function MessageItem({
           </div>
         ) : (
           <>
-            {showPlaceholder && (
-              <div
-                className="bg-muted inline-flex items-center gap-2 rounded-lg px-3 py-2"
-                role="status"
-                aria-live="polite"
-              >
-                <div className="flex gap-1" aria-hidden="true">
-                  <span className="bg-muted-foreground/50 h-1.5 w-1.5 animate-bounce rounded-full [animation-delay:0ms]" />
-                  <span className="bg-muted-foreground/50 h-1.5 w-1.5 animate-bounce rounded-full [animation-delay:150ms]" />
-                  <span className="bg-muted-foreground/50 h-1.5 w-1.5 animate-bounce rounded-full [animation-delay:300ms]" />
-                </div>
-                <span className="text-muted-foreground text-meta">
-                  생각하는 중...
-                </span>
-              </div>
-            )}
+            {showPlaceholder && !holding && placeholder}
 
             {parts.map((part, index) => {
               if (part.type === 'thinking' && part.content) {
@@ -222,6 +226,18 @@ export const MessageItem = memo(function MessageItem({
                 return <ToolGroup key={part.id} tools={grouped} />;
               }
               if (part.type === 'text' && part.content) {
+                const mode = textPartMode(parts, index, isStreaming);
+                if (mode === 'hold') return null;
+                if (mode === 'quiet')
+                  return (
+                    <p
+                      key={part.id}
+                      data-narration
+                      className="text-muted-foreground text-meta px-0.5 wrap-anywhere"
+                    >
+                      {plainNarration(part.content)}
+                    </p>
+                  );
                 return (
                   <AssistantTextPart
                     key={part.id}
@@ -234,6 +250,8 @@ export const MessageItem = memo(function MessageItem({
               }
               return null;
             })}
+
+            {holding && placeholder}
 
             {message.error && (
               <div

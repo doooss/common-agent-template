@@ -4,10 +4,11 @@ name: CI
 #   commits : 커밋 단위 감사 — Conventional Commits 형식 · docs/ci type 커밋의 배포 산출물 변경
 #             (.github/scripts/commit-audit.mjs). 결과 표 = Actions 실행 요약(Summary).
 #             vars.COMMIT_AUDIT_STRICT == 'true' 이면 warning 도 실패. PR 은 diff 공백 오류도 검사.
-#   scripts : .github/scripts · scripts 단위 테스트 (릴리스 · PR 본문 · 커밋 감사 · 프로젝트 도구)
+#   scripts : .github/scripts · scripts 단위 테스트 (릴리스 · PR 본문 · 커밋 감사 · Markdown 링크 · 도구 버전 고정값 · skill frontmatter · 프로젝트 도구)
 #   verify  : 프로젝트별 검사 — 이 파일 맨 아래 job
+#   e2e     : Playwright e2e — AG-UI 를 흉내 내므로 모델 · 외부 서버 없이 돈다 (e2e/fixtures.ts)
 #
-# commits · scripts job 은 전 템플릿 공용 (common-agent-template 이 원본). verify job 만 프로젝트별로 바꾼다.
+# commits · scripts job 은 전 템플릿 공용 (common-agent-template 이 원본). verify · e2e job 만 프로젝트별로 바꾼다.
 
 on:
   push:
@@ -105,3 +106,36 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+  e2e:
+    name: E2E (Playwright, mocked AG-UI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install browser
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+
+      - name: E2E
+        run: pnpm e2e
+
+      # 실패하면 trace(재시도 시 기록)와 화면 상태를 받아 본다
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7

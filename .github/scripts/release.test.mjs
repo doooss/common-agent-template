@@ -28,6 +28,9 @@ import {
   appVersionFiles,
   writeVersion,
 } from './release.mjs';
+import { isolateGit } from './test-env.mjs';
+
+isolateGit();
 
 describe('parseTag', () => {
   it('parses stable and canary tags and rejects others', () => {
@@ -240,13 +243,6 @@ describe('mainOnlyCommits', () => {
     execFileSync('git', args, {
       cwd: dir,
       encoding: 'utf8',
-      env: {
-        ...process.env,
-        GIT_AUTHOR_NAME: 't',
-        GIT_AUTHOR_EMAIL: 't@t',
-        GIT_COMMITTER_NAME: 't',
-        GIT_COMMITTER_EMAIL: 't@t',
-      },
     }).trim();
   const commit = (file, subject) => {
     writeFileSync(join(dir, file), subject);

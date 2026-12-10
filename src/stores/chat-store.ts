@@ -9,6 +9,8 @@ import type {
   ToolCallStatus,
 } from '@/types/chat';
 import { startAguiTurn, type AguiStreamCallbacks } from '@/lib/agui-client';
+import { normalizePlan } from '@/lib/agent-plan';
+import { clearDraft, pruneDrafts } from '@/lib/composer-draft';
 import { getErrorMessage, randomId } from '@/lib/utils';
 import { useWorkspaceViewStore } from './workspace-view-store';
 
@@ -236,6 +238,7 @@ function normalizeStoredMessage(raw: unknown): ChatMessage | null {
   if (parts.length === 0 && content) {
     parts.push({ id: `${msg.id}-text`, type: 'text', content });
   }
+  const plan = normalizePlan(msg.plan);
 
   return {
     id: msg.id,
@@ -245,6 +248,7 @@ function normalizeStoredMessage(raw: unknown): ChatMessage | null {
     createdAt,
     isStreaming: false,
     ...(typeof msg.error === 'string' && msg.error ? { error: msg.error } : {}),
+    ...(plan ? { plan } : {}),
   };
 }
 
@@ -561,6 +565,16 @@ export const useChatStore = create<ChatState>((set, get) => {
           ),
         }));
       },
+      onPlan: (plan) => {
+        set((state) => ({
+          conversations: updateAssistantMessage(
+            state.conversations,
+            conversationId,
+            assistantMessageId,
+            (msg) => ({ ...msg, plan }),
+          ),
+        }));
+      },
       onFinish: (reason) => {
         settled = true;
         const isCurrent = activeRun === run;
@@ -629,6 +643,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       'onToolCallArgs',
       'onToolCallEnd',
       'onToolCallResult',
+      'onPlan',
     ] as const) {
       const handler = callbacks[key] as (...args: unknown[]) => void;
       (callbacks[key] as (...args: unknown[]) => void) = (...args) => {
@@ -832,6 +847,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         (c) => !deleted.has(c.id),
       );
       observeStamps(stored);
+      pruneDrafts(deleted);
       set({
         conversations: stored,
         activeConversationId: stored[0]?.id ?? null,
@@ -879,6 +895,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         activeRun?.abort();
       }
       recordTombstone(id);
+      clearDraft(id);
       set((state) => {
         const conversations = state.conversations.filter(
           (conv) => conv.id !== id,

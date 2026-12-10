@@ -6,3 +6,6 @@ pnpm-lock.yaml
 README.md
 AGENTS.md
 CLAUDE.md
+test-results/
+playwright-report/
+blob-report/

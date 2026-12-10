@@ -372,6 +372,39 @@ export async function POST(request: Request) {
         }
       };
 
+      // 도구를 쓰는 시나리오는 계획을 공유 상태로 보낸다 — 처음엔 STATE_SNAPSHOT, 단계가 바뀌면 STATE_DELTA(JSON Patch)
+      const planSteps = scenario.tool
+        ? ['요청 분석', '데이터 조회', '답변 작성']
+        : [];
+      const startPlan = () =>
+        !planSteps.length ||
+        send({
+          type: EventType.STATE_SNAPSHOT,
+          snapshot: {
+            plan: planSteps.map((content, i) => ({
+              content,
+              status: i === 0 ? 'in_progress' : 'pending',
+            })),
+          },
+        } as BaseEvent);
+      const advancePlan = (step: number) =>
+        !planSteps.length ||
+        send({
+          type: EventType.STATE_DELTA,
+          delta: [
+            { op: 'replace', path: `/plan/${step - 1}/status`, value: 'done' },
+            ...(step < planSteps.length
+              ? [
+                  {
+                    op: 'replace',
+                    path: `/plan/${step}/status`,
+                    value: 'in_progress',
+                  },
+                ]
+              : []),
+          ],
+        } as BaseEvent);
+
       try {
         if (
           !send({
@@ -383,6 +416,8 @@ export async function POST(request: Request) {
         ) {
           return;
         }
+
+        if (!startPlan()) return;
 
         // 1. Reasoning stream
         const reasoningId = crypto.randomUUID();
@@ -429,6 +464,7 @@ export async function POST(request: Request) {
 
         // 2. Optional tool call stream
         if (scenario.tool) {
+          if (!advancePlan(1)) return;
           const toolCallId = crypto.randomUUID();
           if (
             !send({
@@ -468,6 +504,8 @@ export async function POST(request: Request) {
           }
         }
 
+        if (scenario.tool && !advancePlan(2)) return;
+
         // 3. Text / OpenUI Lang progressive stream
         const messageId = crypto.randomUUID();
         if (
@@ -498,6 +536,7 @@ export async function POST(request: Request) {
 
         if (!send({ type: EventType.TEXT_MESSAGE_END, messageId } as BaseEvent))
           return;
+        if (scenario.tool && !advancePlan(3)) return;
         send({ type: EventType.RUN_FINISHED, threadId, runId } as BaseEvent);
       } catch (error) {
         console.error('AG-UI demo stream failed', error);
