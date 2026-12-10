@@ -56,12 +56,13 @@ node --test ".github/scripts/*.test.mjs"
 | [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) | 공용 지침 시작점. `CLAUDE.md`에서 `AGENTS.md`를 가져옵니다. |
 | [`.claude/rules/`](.claude/rules/) | pstack 사용, 코드, 테스트, 보안, 커밋·PR 규칙 원본 |
 | [`.claude/settings.json`](.claude/settings.json) | pstack 플러그인 마켓플레이스(`cursor/plugins`)와 활성화 설정 |
+| [`.claude/skills/`](.claude/skills/) | 코딩 에이전트 skill. [`agui-event-support`](.claude/skills/agui-event-support/SKILL.md)는 AG-UI 이벤트나 메시지 part를 스트림 콜백부터 저장·렌더링·데모·테스트까지 추가하는 순서를 안내합니다. |
 | [`.claude/launch.json`](.claude/launch.json) | Claude 데스크톱 앱 미리보기의 dev 서버 설정(`pnpm dev`). 포트가 겹치면 Claude가 `runtimeArgs`의 `-p`를 빈 포트로 바꿉니다. 이 앱 전용이므로 다른 프로젝트에 복사하면 dev 명령과 포트에 맞게 고치거나 지웁니다. 비밀 값은 넣지 않습니다. |
 | [`.github/`](.github/) | 전 템플릿 공용 GitHub kit 원본. PR 템플릿, CI 커밋 감사, PR 본문·제목·라벨 자동화, Dependabot, 생성 릴리스 노트 분류 설정 |
 
 ## 검증과 릴리스
 
-- [`ci.yml`](.github/workflows/ci.yml)은 push·PR 범위의 커밋마다 Conventional Commits 형식과, 배포 산출물을 바꾸는 커밋이 `docs`·`ci` type으로 들어오지 않았는지 감사합니다. PR diff의 공백 오류도 검사합니다. 새 브랜치의 첫 push는 다른 원격 브랜치에 없는 커밋을 감사하고, 비교할 브랜치가 없으면(기본 브랜치의 첫 push 등) HEAD 커밋만 감사합니다. 감사 규칙은 [`commit-audit.mjs`](.github/scripts/commit-audit.mjs)에 있습니다. `scripts` job은 kit 스크립트 테스트와 함께, git이 추적하는 Markdown의 상대 링크가 추적 파일이나 디렉터리를 가리키는지 검사합니다([`md-links.mjs`](.github/scripts/md-links.mjs), 로컬에서는 `node .github/scripts/md-links.mjs`). 오탐이 나는 줄에는 `<!-- md-links: ignore -->`를 붙입니다. 같은 job이 Node·pnpm·uv·Python 버전 고정값이 워크플로, Dockerfile, `package.json`, 버전 파일에서 모두 같은지도 검사합니다([`pins.mjs`](.github/scripts/pins.mjs), `node .github/scripts/pins.mjs`). `verify` job은 위 검증 명령을 실행합니다.
+- [`ci.yml`](.github/workflows/ci.yml)은 push·PR 범위의 커밋마다 Conventional Commits 형식과, 배포 산출물을 바꾸는 커밋이 `docs`·`ci` type으로 들어오지 않았는지 감사합니다. PR diff의 공백 오류도 검사합니다. 새 브랜치의 첫 push는 다른 원격 브랜치에 없는 커밋을 감사하고, 비교할 브랜치가 없으면(기본 브랜치의 첫 push 등) HEAD 커밋만 감사합니다. 감사 규칙은 [`commit-audit.mjs`](.github/scripts/commit-audit.mjs)에 있습니다. `scripts` job은 kit 스크립트 테스트와 함께, git이 추적하는 Markdown의 상대 링크가 추적 파일이나 디렉터리를 가리키는지 검사합니다([`md-links.mjs`](.github/scripts/md-links.mjs), 로컬에서는 `node .github/scripts/md-links.mjs`). 오탐이 나는 줄에는 `<!-- md-links: ignore -->`를 붙입니다. 같은 job이 Node·pnpm·uv·Python 버전 고정값이 워크플로, Dockerfile, `package.json`, 버전 파일에서 모두 같은지도 검사합니다([`pins.mjs`](.github/scripts/pins.mjs), `node .github/scripts/pins.mjs`). skill의 frontmatter(`name` = 폴더명, 형식·길이, `description`)도 검사합니다(`node .github/scripts/skills.mjs`, [`skills.mjs`](.github/scripts/skills.mjs)). `verify` job은 위 검증 명령을 실행합니다.
 - [`pr-automation.yml`](.github/workflows/pr-automation.yml)은 PR 본문의 `## Changes`에 커밋 목록을 채우고, 커밋 type에 맞춰 `Why PR?` 항목을 체크하고, 변경 경로([`labeler.yml`](.github/labeler.yml))와 제목의 type으로 라벨을 붙입니다. 제목이나 커밋 제목의 `!`, 커밋 본문의 `BREAKING CHANGE:`가 있으면 `breaking-change` 라벨을 붙입니다.
 - PR 제목은 `<대표 커밋 제목> +N`으로 자동 관리합니다. 대표 커밋은 Conventional Commits 형식(git 되돌리기 `Revert "…"` 포함)의 커밋 중 `docs`·`ci`가 아니면서 호환성을 깨는(`!` 또는 `BREAKING CHANGE:`) 첫 커밋입니다. 없으면 차례로 `docs`·`ci`가 아닌 첫 커밋, 형식에 맞는 첫 커밋, 첫 커밋을 씁니다. `BREAKING CHANGE:`로만 표시된 변경은 squash 하면 footer가 사라지므로 제목에 `!`를 붙입니다. 자동화가 설정한 제목은 본문 맨 끝 줄 `<!-- pr-title: auto=… -->`에 기록되고, 현재 제목이 그 기록과 같을 때만 갱신합니다. 사람이 제목을 고치면 기록과 달라지므로 그대로 둡니다. 자동 관리를 끄려면 본문 맨 끝 줄에 `<!-- pr-title: manual -->`를 넣습니다(본문 중간의 표시는 글로 취급). 다시 켜려면 두 표시를 지우고 제목을 `<대표 커밋 제목> +N` 형태로 되돌립니다.
 - 머지 전 `+N`이 남아 있으면 기본 브랜치 이력에 그대로 들어가므로 제목을 다듬습니다. 저장소의 squash 커밋 메시지 설정이 PR 제목이면(커밋이 하나인 PR도 PR 제목을 쓰려면 이 설정이 필요합니다) 제목에 ` (#N)`이 붙어 기본 브랜치의 커밋이 됩니다. 그 결과를 커밋과 같은 규칙으로 PR 전체 변경에 대해 감사하고 위반하면 실패합니다. 길이 검사에서는 `+N`을 빼고 셉니다. 남아 있는 `+N` 자체는 경고만 내고, 형식·type 위반은 그대로 실패합니다. `COMMIT_AUDIT_STRICT`를 켜면 ` (#N)`까지 72자를 넘는 자동 제목도 실패하므로 제목을 줄입니다. fork PR도 감사합니다.
@@ -82,6 +83,6 @@ sh .github/sync-kit.sh ../nestjs-template ../nextjs-template           # 공용 
 
 | 범위 | 파일 |
 | --- | --- |
-| 전체 공용 | `pr-automation.yml`, `dependabot.yml`, `release.yml`, `SECURITY.md`, `.github/scripts/`의 `commit-audit`·`pr-body`·`release`·`md-links`·`pins` 스크립트와 테스트 |
+| 전체 공용 | `pr-automation.yml`, `dependabot.yml`, `release.yml`, `SECURITY.md`, `.github/scripts/`의 `commit-audit`·`pr-body`·`release`·`md-links`·`pins`·`skills` 스크립트와 테스트 |
 | 공용 섹션 | `ci.yml`의 `commits`·`scripts` job, `labeler.yml`의 `# ─── 공용` 아래 |
 | 구조 공용 | `pull_request_template.md`의 헤딩과 체크박스. `Local checks` 명령 줄과 UI 확인 줄은 프로젝트마다 다릅니다. `--check`가 구조 차이를 알려 주면 직접 반영합니다. |
