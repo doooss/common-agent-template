@@ -55,6 +55,31 @@ export const SCENARIOS: [keyword: string, Scenario][] = [
     },
   ],
   [
+    '계획',
+    // 공유 상태의 plan — 스냅샷 뒤 JSON Patch 델타가 실제 클라이언트에서 적용되는지
+    (ids) => [
+      started(ids),
+      {
+        type: EventType.STATE_SNAPSHOT,
+        snapshot: {
+          plan: [
+            { content: '요청 분석', status: 'in_progress' },
+            { content: '데이터 조회', status: 'pending' },
+          ],
+        },
+      } as BaseEvent,
+      {
+        type: EventType.STATE_DELTA,
+        delta: [
+          { op: 'replace', path: '/plan/0/status', value: 'done' },
+          { op: 'replace', path: '/plan/1/status', value: 'in_progress' },
+        ],
+      } as BaseEvent,
+      ...text('m-1', '조회를 시작했습니다.'),
+      finished(ids),
+    ],
+  ],
+  [
     '서술',
     // 도구 앞의 짧은 서술 — 답변 문단이 아니라 작은 한 줄로 남는다
     (ids) => [

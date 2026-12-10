@@ -18,5 +18,7 @@ test('renders the demo dashboard from the built-in endpoint', async ({
   await expect(page.getByRole('button', { name: '메시지 전송' })).toBeVisible({
     timeout: 30_000,
   });
+  // 데모는 계획을 STATE_SNAPSHOT · STATE_DELTA 로 보낸다 — 끝나면 모두 완료
+  await expect(page.getByTestId('plan-dock')).toContainText('3/3');
   expect(errors).toEqual([]);
 });

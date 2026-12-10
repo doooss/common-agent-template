@@ -24,6 +24,7 @@ import { PaneDivider } from './pane-divider';
 import { ChatEmptyState } from './chat-empty-state';
 import { MessageItem } from './message-item';
 import { ChatInput } from './chat-input';
+import { PlanDock } from './plan-dock';
 import { AppearancePanel } from '@/components/settings/appearance-panel';
 import styles from './conversation-layout.module.css';
 
@@ -123,6 +124,8 @@ export function ChatWorkspace() {
     conversations.find((c) => c.id === activeConversationId) ?? null;
   const messages = activeConversation?.messages ?? [];
   const lastMessage = messages[messages.length - 1];
+  // 지금 작업의 계획 — 마지막 응답이 보낸 계획만. 새 질문에 계획이 없으면 이전 계획은 내린다
+  const plan = messages.findLast((m) => m.role === 'assistant')?.plan;
   const lastPartSignature = lastMessage
     ? lastMessage.parts
         .map((part) =>
@@ -164,15 +167,19 @@ export function ChatWorkspace() {
     setShowJumpToLatest(false);
   }, []);
 
+  // 누른 버튼이 사라질 때 키보드 포커스를 입력창으로 옮긴다
+  const focusComposer = useCallback(() => {
+    composerColumnRef.current
+      ?.querySelector('textarea')
+      ?.focus({ preventScroll: true });
+  }, []);
+
   const jumpToLatest = useCallback(() => {
     pinToBottom();
     const container = mainScrollRef.current;
     if (container) container.scrollTop = container.scrollHeight;
-    // 누른 버튼이 사라지므로 키보드 포커스를 입력창으로 옮긴다
-    composerColumnRef.current
-      ?.querySelector('textarea')
-      ?.focus({ preventScroll: true });
-  }, [pinToBottom]);
+    focusComposer();
+  }, [pinToBottom, focusComposer]);
 
   // 창 · 사이드바 크기가 바뀌면 스크롤 이벤트 없이 바닥과의 거리가 바뀐다 — 고정 중이면 다시 바닥으로, 아니면 다시 잰다
   useEffect(() => {
@@ -410,6 +417,14 @@ export function ChatWorkspace() {
                   <ArrowDown className="size-3.5" aria-hidden="true" />
                   {isStreaming ? '최신 응답으로' : '최신으로'}
                 </Button>
+              )}
+              {plan && plan.length > 0 && (
+                <PlanDock
+                  key={activeConversationId ?? 'new'}
+                  plan={plan}
+                  running={isStreaming}
+                  onDismiss={focusComposer}
+                />
               )}
               <ChatInput
                 onSend={handleSend}

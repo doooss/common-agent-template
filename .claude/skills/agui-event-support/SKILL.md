@@ -44,6 +44,7 @@ An AG-UI event reaches the screen through five layers. Change them in this order
   - Consecutive tool parts are grouped into one `ToolGroup`. Tool-like UI belongs in `tool-call-card.tsx`.
   - A tool card's header is a one-line phrase from `humanizeTool` (`src/lib/humanize-tool.ts`). Add the agent's tools to `TOOL_LINES` there; an unlisted tool shows its formatted name and short args.
   - Text parts go through `parseMessageSegments` to `OpenUIBlock` or `MarkdownContent`. Never render untrusted model text with `dangerouslySetInnerHTML`.
+- Shared state (`STATE_SNAPSHOT`, `STATE_DELTA`) reaches the store through `onStateChanged` in `agui-client.ts`, which already applies the JSON Patch deltas. Read the key you need from the whole state, as `planFromState` does for `plan` (`src/lib/agent-plan.ts`), and validate it there: the state comes from the agent.
 - `src/components/chat/chat-workspace.tsx`: add the part to `lastPartSignature`. It drives auto-scroll during streaming and reads `part.content` for every part that is not a tool.
 
 ## 5. Demo endpoint

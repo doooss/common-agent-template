@@ -1,11 +1,13 @@
 // 카드 id → 상태 목록. 데이터만 — Playwright e2e 도 가져다 쓴다
 import type { CardState } from '../types';
 import { messageStates } from './message';
+import { planStates } from './plan';
 import { toolCallStates } from './tool-call';
 
 export const STATES = {
   'tool-call': toolCallStates,
   message: messageStates,
+  plan: planStates,
 } satisfies Record<string, CardState<unknown>[]>;
 
 export type CardId = keyof typeof STATES;

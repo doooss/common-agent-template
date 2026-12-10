@@ -12,7 +12,7 @@ cp .env.example .env.local   # 선택: 외부 AG-UI 엔드포인트 URL 지정
 pnpm dev                     # http://127.0.0.1:3000
 ```
 
-별도 백엔드 없이도 내장 데모 엔드포인트([`src/app/api/ag-ui/route.ts`](src/app/api/ag-ui/route.ts))가 표준 AG-UI SSE 이벤트(`RUN_*`, `REASONING_*`, `TOOL_CALL_*`, `TEXT_MESSAGE_*`)로 Markdown과 OpenUI Lang(대시보드, 폼, 비교표, 혼합 카드)을 실시간 스트리밍합니다. 외부 AG-UI 서버로 전환하려면 `.env.local`의 `NEXT_PUBLIC_AGUI_URL`을 지정하거나 화면 우측 상단 **외관 및 AG-UI 설정** 패널에서 URL을 변경하세요.
+별도 백엔드 없이도 내장 데모 엔드포인트([`src/app/api/ag-ui/route.ts`](src/app/api/ag-ui/route.ts))가 표준 AG-UI SSE 이벤트(`RUN_*`, `REASONING_*`, `TOOL_CALL_*`, `TEXT_MESSAGE_*`, `STATE_*`)로 Markdown과 OpenUI Lang(대시보드, 폼, 비교표, 혼합 카드)을 실시간 스트리밍합니다. 에이전트가 공유 상태에 `plan: [{ content, status: 'pending' | 'in_progress' | 'done' }]`을 보내면 입력창 위에 계획 dock이 뜹니다([`src/lib/agent-plan.ts`](src/lib/agent-plan.ts)). 클라이언트는 상태를 에이전트로 돌려보내지 않으므로, 계획을 쓰는 run은 `STATE_SNAPSHOT`으로 시작한 뒤 `STATE_DELTA`를 보냅니다. 외부 AG-UI 서버로 전환하려면 `.env.local`의 `NEXT_PUBLIC_AGUI_URL`을 지정하거나 화면 우측 상단 **외관 및 AG-UI 설정** 패널에서 URL을 변경하세요.
 
 응답 헤더의 CSP(`next.config.ts`)는 이미지 출처를 같은 출처·`data:`·`blob:`로 제한합니다. 모델 출력의 외부 이미지가 클릭 없이 데이터를 내보내는 경로가 되기 때문입니다. 외부 이미지 URL을 쓰는 에이전트(예: OpenUI 기본 프롬프트의 `picsum.photos`)는 이미지가 비어 보이므로, 필요하면 신뢰하는 출처만 `img-src`에 추가합니다.
 

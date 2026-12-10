@@ -1,5 +1,6 @@
 import { HttpAgent, type Message as AGUIMessage } from '@ag-ui/client';
-import type { ChatMessage } from '@/types/chat';
+import type { ChatMessage, PlanStep } from '@/types/chat';
+import { planFromState } from './agent-plan';
 import { isValidAguiUrl } from '@/stores/workspace-view-store';
 import { getErrorMessage, randomId } from './utils';
 
@@ -14,6 +15,8 @@ export interface AguiStreamCallbacks {
   ) => void;
   onToolCallEnd: (id: string, args?: Record<string, unknown>) => void;
   onToolCallResult: (id: string, result: string) => void;
+  /** 공유 상태(STATE_SNAPSHOT · STATE_DELTA 적용 뒤)의 plan — 상태에 plan 배열이 있을 때만 */
+  onPlan: (plan: PlanStep[]) => void;
   onFinish: (reason: 'completed' | 'aborted') => void;
   /**
    * cause — `run`: 에이전트가 보낸 RUN_ERROR, `transport`: 요청 · 연결 실패(페이지가 내려가며 끊긴 경우 포함).
@@ -119,6 +122,7 @@ export function startAguiTurn({
 
   // 끝난 run(중단 · 완료 · 오류) 뒤에 오는 이벤트는 버린다 — 한 스트림에 run 이 이어 와도 저장된 답을 건드리지 않게
   const live = () => !aborted && !settled;
+  let lastPlan: string | undefined; // 마지막으로 넘긴 계획(JSON)
   const INCOMPLETE =
     '응답이 완료되지 않은 채 연결이 끝났습니다. 다시 생성해 보세요.';
 
@@ -175,6 +179,17 @@ export function startAguiTurn({
               event.code === 'abort' ? 'transport' : 'run',
             );
           }
+        },
+        // 스냅샷 · 델타가 적용된 전체 상태 — 끝난 run 뒤의 상태 변경은 버린다
+        onStateChanged: ({ state }) => {
+          if (!live()) return;
+          // plan 을 지운 상태(remove /plan)는 빈 계획 — 같은 계획이면 store 를 건드리지 않는다
+          const plan = planFromState(state) ?? (lastPlan ? [] : undefined);
+          if (!plan) return;
+          const key = JSON.stringify(plan);
+          if (key === lastPlan) return;
+          lastPlan = key;
+          callbacks.onPlan(plan);
         },
         onRunFinishedEvent: () => {
           finishOnce('completed');

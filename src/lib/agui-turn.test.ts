@@ -5,6 +5,7 @@ type Subscriber = {
   onTextMessageContentEvent?: (p: { event: { delta: string } }) => void;
   onRunFinishedEvent?: () => void;
   onRunErrorEvent?: (p: { event: { message: string; code?: string } }) => void;
+  onStateChanged?: (p: { state: unknown }) => void;
 };
 let script: (s: Subscriber) => Promise<void>;
 
@@ -27,6 +28,7 @@ const callbacks = () =>
     onToolCallArgs: vi.fn(),
     onToolCallEnd: vi.fn(),
     onToolCallResult: vi.fn(),
+    onPlan: vi.fn(),
     onFinish: vi.fn(),
     onError: vi.fn(),
   }) satisfies AguiStreamCallbacks;
@@ -158,5 +160,39 @@ describe('startAguiTurn', () => {
     await turn.done;
     expect(cb.onFinish).toHaveBeenCalledWith('aborted');
     expect(cb.onError).not.toHaveBeenCalled();
+  });
+
+  it('passes the plan from shared state and drops state after the run settles', async () => {
+    const cb = callbacks();
+    script = async (s) => {
+      s.onStateChanged?.({ state: { other: 1 } });
+      s.onStateChanged?.({
+        state: { plan: [{ content: '지표 조회', status: 'running' }] },
+      });
+      s.onRunFinishedEvent?.();
+      s.onStateChanged?.({ state: { plan: [] } });
+    };
+    await run(cb);
+    expect(cb.onPlan).toHaveBeenCalledTimes(1);
+    expect(cb.onPlan).toHaveBeenCalledWith([
+      { content: '지표 조회', status: 'in_progress' },
+    ]);
+  });
+
+  it('passes each new plan once and treats a removed plan as cleared', async () => {
+    const cb = callbacks();
+    const plan = { plan: [{ content: 'a', status: 'done' }] };
+    script = async (s) => {
+      s.onStateChanged?.({ state: plan });
+      s.onStateChanged?.({ state: { ...plan, other: 2 } });
+      s.onStateChanged?.({ state: { other: 3 } });
+      s.onStateChanged?.({ state: {} });
+      s.onRunFinishedEvent?.();
+    };
+    await run(cb);
+    expect(cb.onPlan.mock.calls).toEqual([
+      [[{ content: 'a', status: 'done' }]],
+      [[]],
+    ]);
   });
 });

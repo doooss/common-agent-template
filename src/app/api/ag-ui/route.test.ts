@@ -50,6 +50,13 @@ describe('POST /api/ag-ui', () => {
     expect(types).toContain(EventType.TOOL_CALL_RESULT);
     expect(types).toContain(EventType.TEXT_MESSAGE_CONTENT);
     expect(types[types.length - 1]).toBe(EventType.RUN_FINISHED);
+    // 도구를 쓰는 응답은 계획을 공유 상태로 보낸다 — 스냅샷 하나, 단계마다 델타
+    expect(types.indexOf(EventType.STATE_SNAPSHOT)).toBeLessThan(
+      types.indexOf(EventType.TOOL_CALL_START),
+    );
+    expect(types.filter((type) => type === EventType.STATE_DELTA)).toHaveLength(
+      3,
+    );
 
     const fullText = events
       .filter((event) => event.type === EventType.TEXT_MESSAGE_CONTENT)

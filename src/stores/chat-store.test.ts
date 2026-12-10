@@ -110,6 +110,34 @@ describe('chat-store', () => {
     expect(useChatStore.getState().isStreaming).toBe(false);
   });
 
+  it('keeps the latest plan on the answer and restores it from storage', () => {
+    useChatStore.getState().sendMessage('지표 조회');
+    const run = mockRuns[0]!;
+    run.callbacks.onPlan([{ content: '조회', status: 'in_progress' }]);
+    run.callbacks.onPlan([{ content: '조회', status: 'done' }]);
+    run.callbacks.onFinish('completed');
+    const conv = useChatStore.getState().conversations[0]!;
+    expect(conv.messages[1]!.plan).toEqual([
+      { content: '조회', status: 'done' },
+    ]);
+    const [restored] = normalizeStoredConversations([
+      {
+        ...conv,
+        messages: [
+          {
+            ...conv.messages[1]!,
+            plan: [{ content: '조회', status: 'bogus' }],
+          },
+          { id: 'x', role: 'assistant', content: 'a', plan: 'not a plan' },
+        ],
+      },
+    ]);
+    expect(restored!.messages[0]!.plan).toEqual([
+      { content: '조회', status: 'pending' },
+    ]);
+    expect(restored!.messages[1]).not.toHaveProperty('plan');
+  });
+
   it('marks an answer stopped before any text so it can be regenerated', () => {
     useChatStore.getState().sendMessage('질문');
     useChatStore.getState().stopStreaming();

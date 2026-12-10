@@ -1,6 +1,7 @@
 // 갤러리 카드 — 상태 데이터를 실제 컴포넌트로 그린다
 import type { ReactNode } from 'react';
 import { MessageItem } from '@/components/chat/message-item';
+import { PlanDock } from '@/components/chat/plan-dock';
 import { ToolCallCard } from '@/components/chat/tool-call-card';
 import { STATES, type CardId } from './states';
 import type { CardState } from './types';
@@ -31,4 +32,7 @@ export const CARDS: GalleryCard[] = [
     <ToolCallCard toolCall={toolCall} />
   )),
   card('message', '메시지', (message) => <MessageItem message={message} />),
+  card('plan', '계획 dock', ({ plan, running }) => (
+    <PlanDock plan={plan} running={running} />
+  )),
 ];

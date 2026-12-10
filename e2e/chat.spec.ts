@@ -73,3 +73,23 @@ test('shows narration before a tool call as a quiet line', async ({ page }) => {
     '문서를 확인해 볼게요.',
   );
 });
+
+test('docks the agent plan from shared state above the composer', async ({
+  page,
+}) => {
+  await send(page, '계획 세워줘');
+  const dock = page.getByTestId('plan-dock');
+  await expect(dock).toContainText('데이터 조회');
+  await expect(dock).toContainText('1/2');
+  await dock.getByRole('button', { name: /데이터 조회/ }).click();
+  await expect(dock.getByRole('list')).toContainText('완료: 요청 분석');
+  await dock.getByRole('button', { name: '계획 닫기' }).click();
+  await expect(dock).toHaveCount(0);
+  await expect(composer(page)).toBeFocused();
+
+  // 다음 계획 응답이 오면 다시 보이고, 계획 없는 응답이 오면 내린다
+  await send(page, '계획 다시');
+  await expect(dock).toContainText('1/2');
+  await send(page, '안녕');
+  await expect(dock).toHaveCount(0);
+});
