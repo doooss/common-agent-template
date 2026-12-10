@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowDown,
   Menu,
   PanelLeftOpen,
   SlidersHorizontal,
@@ -55,6 +56,9 @@ export function ChatWorkspace() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
 
+  // 위로 스크롤해 아래 고정이 풀리면 "최신으로" 버튼을 띄운다 — 고정 여부가 바뀔 때만 갱신해 스크롤마다 다시 그리지 않는다
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
+  const composerColumnRef = useRef<HTMLDivElement>(null);
   const mainScrollRef = useRef<HTMLElement>(null);
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const pinnedToBottomRef = useRef(true);
@@ -131,6 +135,7 @@ export function ChatWorkspace() {
 
   useEffect(() => {
     pinnedToBottomRef.current = true;
+    setShowJumpToLatest(false);
   }, [activeConversationId]);
 
   useEffect(() => {
@@ -148,15 +153,46 @@ export function ChatWorkspace() {
     if (!container) return;
     const distanceFromBottom =
       container.scrollHeight - container.scrollTop - container.clientHeight;
-    pinnedToBottomRef.current = distanceFromBottom <= BOTTOM_PIN_THRESHOLD_PX;
+    const pinned = distanceFromBottom <= BOTTOM_PIN_THRESHOLD_PX;
+    pinnedToBottomRef.current = pinned;
+    setShowJumpToLatest(!pinned);
   }, []);
+
+  // 아래에 다시 고정한다 — 버튼도 바로 숨겨 다음 스크롤 이벤트까지 남지 않게
+  const pinToBottom = useCallback(() => {
+    pinnedToBottomRef.current = true;
+    setShowJumpToLatest(false);
+  }, []);
+
+  const jumpToLatest = useCallback(() => {
+    pinToBottom();
+    const container = mainScrollRef.current;
+    if (container) container.scrollTop = container.scrollHeight;
+    // 누른 버튼이 사라지므로 키보드 포커스를 입력창으로 옮긴다
+    composerColumnRef.current
+      ?.querySelector('textarea')
+      ?.focus({ preventScroll: true });
+  }, [pinToBottom]);
+
+  // 창 · 사이드바 크기가 바뀌면 스크롤 이벤트 없이 바닥과의 거리가 바뀐다 — 고정 중이면 다시 바닥으로, 아니면 다시 잰다
+  useEffect(() => {
+    const container = mainScrollRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (pinnedToBottomRef.current)
+        container.scrollTop = container.scrollHeight;
+      else handleMainScroll();
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [handleMainScroll]);
 
   const handleSend = useCallback(
     (content: string) => {
-      pinnedToBottomRef.current = true;
+      pinToBottom();
       sendMessage(content);
     },
-    [sendMessage],
+    [pinToBottom, sendMessage],
   );
 
   // 추천 프롬프트는 입력창을 거치지 않고 새 대화를 만든다 — 쓰던 초안을 그 대화로 옮겨 입력창에 남긴다
@@ -171,9 +207,9 @@ export function ChatWorkspace() {
   );
 
   const handleRegenerate = useCallback(() => {
-    pinnedToBottomRef.current = true;
+    pinToBottom();
     regenerateLastResponse();
-  }, [regenerateLastResponse]);
+  }, [pinToBottom, regenerateLastResponse]);
 
   const headerTitle = activeConversation?.title ?? '새 대화';
 
@@ -359,9 +395,22 @@ export function ChatWorkspace() {
             className={`${styles.chatFooter} relative z-10 shrink-0 overflow-visible py-3`}
           >
             <div
+              ref={composerColumnRef}
               data-reading-column="composer"
-              className={styles.readingColumn}
+              className={`${styles.readingColumn} relative`}
             >
+              {showJumpToLatest && messages.length > 0 && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={jumpToLatest}
+                  className="shadow-menu absolute -top-11 left-1/2 z-20 -translate-x-1/2 gap-1.5 rounded-full border"
+                >
+                  <ArrowDown className="size-3.5" aria-hidden="true" />
+                  {isStreaming ? '최신 응답으로' : '최신으로'}
+                </Button>
+              )}
               <ChatInput
                 onSend={handleSend}
                 onStop={stopStreaming}

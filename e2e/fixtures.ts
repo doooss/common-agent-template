@@ -70,6 +70,19 @@ export const SCENARIOS: [keyword: string, Scenario][] = [
     // RUN_FINISHED 없이 스트림이 닫힌다
     (ids) => [started(ids), ...text('m-1', '중간까지만')],
   ],
+  [
+    '긴 답변',
+    // 화면보다 긴 답변 — 스크롤 · 최신으로 버튼을 본다
+    (ids) => [
+      started(ids),
+      ...text(
+        'm-1',
+        ...Array.from({ length: 80 }, (_, i) => `${i + 1}번째 줄\n\n`),
+        '마지막 줄',
+      ),
+      finished(ids),
+    ],
+  ],
   ['', (ids) => [started(ids), ...text('m-1', '안녕하세요.'), finished(ids)]],
 ];
 
