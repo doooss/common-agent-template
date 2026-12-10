@@ -65,3 +65,11 @@ test('survives tool names that match inherited object methods', async ({
   await expect(page.getByText('끝', { exact: true })).toBeVisible();
   await expect(composer(page)).toBeVisible();
 });
+
+test('shows narration before a tool call as a quiet line', async ({ page }) => {
+  await send(page, '서술 보여줘');
+  await expect(page.getByText('정리했습니다.')).toBeVisible();
+  await expect(page.locator('[data-narration]')).toHaveText(
+    '문서를 확인해 볼게요.',
+  );
+});

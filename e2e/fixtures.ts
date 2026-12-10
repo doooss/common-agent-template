@@ -55,6 +55,22 @@ export const SCENARIOS: [keyword: string, Scenario][] = [
     },
   ],
   [
+    '서술',
+    // 도구 앞의 짧은 서술 — 답변 문단이 아니라 작은 한 줄로 남는다
+    (ids) => [
+      started(ids),
+      ...text('m-0', '문서를 ', '확인해 볼게요.'),
+      {
+        type: EventType.TOOL_CALL_START,
+        toolCallId: 'tc-n',
+        toolCallName: 'search_docs',
+      } as BaseEvent,
+      { type: EventType.TOOL_CALL_END, toolCallId: 'tc-n' } as BaseEvent,
+      ...text('m-1', '정리했습니다.'),
+      finished(ids),
+    ],
+  ],
+  [
     '오류',
     (ids) => [
       started(ids),

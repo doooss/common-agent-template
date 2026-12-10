@@ -10,6 +10,8 @@ const OPENUI_CARD = [
   'header = CardHeader("갤러리 카드", "OpenUI Lang 렌더 확인")',
   'intro = TextContent("짧은 본문이 카드 안에 그려진다.")',
 ].join('\n');
+const STREAMING_ANSWER =
+  '이번 달 방문은 지난달보다 12% 늘었고, 신규 가입은 주말에 몰렸습니다. 채널별로 나눠 보면 검색 유입이 가장 크게';
 // 마지막 줄이 아직 오지 않은 OpenUI
 const OPENUI_PARTIAL = OPENUI_CARD.split('\n').slice(0, 2).join('\n');
 
@@ -64,10 +66,34 @@ export const messageStates: CardState<ChatMessage>[] = [
   {
     id: 'text-streaming',
     title: '답변 스트리밍 중',
+    note: '서술 기준(80자)을 넘어 답변으로 그려진다',
     payload: assistant('a-stream', {
       isStreaming: true,
-      content: '지표를 정리하고',
-      parts: [{ id: 'p-stream', type: 'text', content: '지표를 정리하고' }],
+      content: STREAMING_ANSWER,
+      parts: [{ id: 'p-stream', type: 'text', content: STREAMING_ANSWER }],
+    }),
+  },
+  {
+    id: 'narration-held',
+    title: '짧은 서술 보류',
+    note: '도구 호출인지 답변인지 아직 모른다 — 글 대신 생성 중 표시',
+    payload: assistant('a-held', {
+      isStreaming: true,
+      content: '문서를 확인해 볼게요.',
+      parts: [{ id: 'p-held', type: 'text', content: '문서를 확인해 볼게요.' }],
+    }),
+  },
+  {
+    id: 'narration-before-tool',
+    title: '도구 앞 서술',
+    note: '도구 호출이 이어진 짧은 서술은 작은 한 줄',
+    payload: assistant('a-narration', {
+      content: '문서를 확인해 볼게요.문서 3건을 찾았습니다.',
+      parts: [
+        { id: 'p-narr', type: 'text', content: '문서를 확인해 볼게요.' },
+        { id: 'p-narr-tool', type: 'tool', toolCall: completedTool },
+        { id: 'p-narr-text', type: 'text', content: '문서 3건을 찾았습니다.' },
+      ],
     }),
   },
   {

@@ -63,4 +63,45 @@ describe('MessageItem', () => {
     expect(block.dataset.interrupted).toBe('true');
     expect(block.dataset.streaming).toBe('false');
   });
+
+  it('holds a short streaming text behind the generating indicator', () => {
+    render(
+      <MessageItem
+        message={assistant({
+          isStreaming: true,
+          content: '확인해 볼게요.',
+          parts: [{ id: 'p', type: 'text', content: '확인해 볼게요.' }],
+        })}
+      />,
+    );
+    expect(screen.queryByText('확인해 볼게요.')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('생각하는 중');
+  });
+
+  it('renders narration followed by a tool call as a quiet line', () => {
+    const { container } = render(
+      <MessageItem
+        message={assistant({
+          content: '확인해 볼게요.찾았습니다.',
+          parts: [
+            { id: 'p', type: 'text', content: '확인해 볼게요.' },
+            {
+              id: 't',
+              type: 'tool',
+              toolCall: {
+                id: 'c',
+                name: 'lookup',
+                rawArgs: '',
+                status: 'completed',
+              },
+            },
+            { id: 'q', type: 'text', content: '찾았습니다.' },
+          ],
+        })}
+      />,
+    );
+    expect(container.querySelector('[data-narration]')).toHaveTextContent(
+      '확인해 볼게요.',
+    );
+  });
 });
