@@ -24,21 +24,26 @@ pnpm check-types   # TypeScript 타입 검사
 pnpm lint          # ESLint
 pnpm test          # Vitest 단위 테스트 (AG-UI SSE & OpenUI Lang 파서 검증 포함)
 pnpm build         # Next.js 프로덕션 빌드
+pnpm e2e           # Playwright e2e (처음 한 번 pnpm exec playwright install chromium)
 ```
+
+e2e는 [`e2e/fixtures.ts`](e2e/fixtures.ts)가 AG-UI 엔드포인트를 네트워크 계층에서 흉내 내므로 모델이나 외부 서버 없이 돕니다. 마지막 사용자 메시지의 키워드로 시나리오(도구 호출, 실행 오류, 끊긴 스트림, 응답 대기)를 고르고, 모든 테스트는 브라우저 콘솔 오류 없이 끝나야 합니다. 내장 데모 엔드포인트의 실제 스트림으로 확인할 때는 `pnpm e2e:live`를 씁니다. dev 서버는 3100 포트에서 따로 띄웁니다.
 
 작업 중에는 바꾼 영역의 빠른 검사를 돌립니다. git이 추적하는 파일만 보는 검사가 있으므로 새 파일은 `git add` 한 뒤 돌립니다.
 
 | 바꾼 영역 | 빠른 검사 |
 | --- | --- |
 | 앱 코드 `src/` | `pnpm test src/<파일·디렉터리>`, `pnpm exec eslint src/<파일·디렉터리>`, `pnpm check-types` |
-| 설정·의존성 (`next.config.ts`, `tsconfig.json`, `package.json` 등) | `pnpm install`, 위 검증 명령 다섯 개, `node .github/scripts/pins.mjs` |
+| 채팅 화면 흐름 (입력, 스트리밍, 오류, 중지) | `pnpm e2e e2e/<이름>.spec.ts` |
+| 설정·의존성 (`next.config.ts`, `tsconfig.json`, `package.json` 등) | `pnpm install`, 위 검증 명령 전체, `node .github/scripts/pins.mjs` |
 | `.github/` (kit 스크립트·워크플로·설정) | `node --test .github/scripts/<이름>.test.mjs`, `node .github/scripts/pins.mjs`, `pnpm format:check` |
 | Markdown 문서 | `node .github/scripts/md-links.mjs` (README·AGENTS·`.claude/`는 Prettier 검사 대상이 아닙니다) |
 
-PR 전에는 영역과 상관없이 CI의 `verify`·`scripts` job과 같은 전체 검사를 돌립니다. 커밋 형식은 CI의 Commit audit이 검사합니다(로컬: `node .github/scripts/commit-audit.mjs --range origin/main..HEAD`).
+PR 전에는 영역과 상관없이 CI의 `verify`·`e2e`·`scripts` job과 같은 전체 검사를 돌립니다. 커밋 형식은 CI의 Commit audit이 검사합니다(로컬: `node .github/scripts/commit-audit.mjs --range origin/main..HEAD`).
 
 ```sh
 pnpm format:check && pnpm check-types && pnpm lint && pnpm test && pnpm build
+pnpm e2e
 node --test ".github/scripts/*.test.mjs"
 ```
 

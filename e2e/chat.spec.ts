@@ -1,0 +1,52 @@
+import { composer, expect, messageAlert, send, test } from './fixtures';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await expect(composer(page)).toBeVisible();
+});
+
+test('streams a tool call and the answer', async ({ page }) => {
+  await send(page, '도구로 찾아줘');
+  const card = page.getByRole('button', { name: /Search Docs/ });
+  await expect(card).toContainText('완료');
+  await card.click();
+  await expect(page.getByText('{"hits":3}')).toBeVisible();
+  await expect(page.getByText('문서 3건을 찾았습니다.')).toBeVisible();
+  await expect(page.getByRole('button', { name: '메시지 전송' })).toBeVisible();
+});
+
+test('streams a plain answer without an alert', async ({ page }) => {
+  await send(page, '인사해줘');
+  await expect(page.getByText('안녕하세요.')).toBeVisible();
+  await expect(page.getByRole('button', { name: '메시지 전송' })).toBeVisible();
+  await expect(messageAlert(page)).toHaveCount(0);
+});
+
+test('keeps the partial answer and shows a run error', async ({ page }) => {
+  await send(page, '오류 내줘');
+  await expect(page.getByText('일부 답변')).toBeVisible();
+  await expect(messageAlert(page)).toContainText('에이전트 내부 오류');
+});
+
+test('reports a stream that ends without RUN_FINISHED', async ({ page }) => {
+  await send(page, '끊김 재현');
+  await expect(page.getByText('중간까지만')).toBeVisible();
+  await expect(messageAlert(page)).toContainText(
+    '응답이 완료되지 않은 채 연결이 끝났습니다',
+  );
+});
+
+test('stops a running turn', async ({ page }) => {
+  await send(page, '대기해줘');
+  const stop = page.getByRole('button', { name: '생성 중지' });
+  await expect(stop).toBeVisible();
+  await stop.click();
+  await expect(page.getByRole('button', { name: '메시지 전송' })).toBeVisible();
+  await expect(messageAlert(page)).toHaveText('응답 생성을 중단했습니다.');
+});
+
+test('keeps an unsent draft across a reload', async ({ page }) => {
+  await composer(page).fill('보내지 않은 글');
+  await page.reload();
+  await expect(composer(page)).toHaveValue('보내지 않은 글');
+});
