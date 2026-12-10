@@ -12,6 +12,9 @@ import {
   satisfies,
   scanRepo,
 } from './pins.mjs';
+import { isolateGit } from './test-env.mjs';
+
+isolateGit();
 
 const brief = (pins) =>
   pins.map(

@@ -13,6 +13,9 @@ import {
   resolveLink,
   scanRepo,
 } from './md-links.mjs';
+import { isolateGit } from './test-env.mjs';
+
+isolateGit();
 
 const dests = (md) => extractLinks(md).map((l) => l.dest);
 

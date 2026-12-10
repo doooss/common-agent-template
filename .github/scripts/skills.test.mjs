@@ -10,6 +10,9 @@ import {
   scanRepo,
   SKILL_PATH_RE,
 } from './skills.mjs';
+import { isolateGit } from './test-env.mjs';
+
+isolateGit();
 
 const PATH = '.claude/skills/my-skill/SKILL.md';
 const skill = (fm) => `---\n${fm}\n---\n\n# Body\n`;
