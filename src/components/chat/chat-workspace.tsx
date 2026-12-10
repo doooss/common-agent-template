@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ControlTooltip } from '@/components/ui/tooltip';
 import { ThemeToggle } from '@/components/theme/theme-toggle';
+import { moveDraft, NEW_CONVERSATION_DRAFT } from '@/lib/composer-draft';
 import { useChatStore } from '@/stores/chat-store';
 import {
   useWorkspaceViewStore,
@@ -156,6 +157,17 @@ export function ChatWorkspace() {
       sendMessage(content);
     },
     [sendMessage],
+  );
+
+  // 추천 프롬프트는 입력창을 거치지 않고 새 대화를 만든다 — 쓰던 초안을 그 대화로 옮겨 입력창에 남긴다
+  const handleSelectPrompt = useCallback(
+    (content: string) => {
+      const wasNew = useChatStore.getState().activeConversationId === null;
+      handleSend(content);
+      const id = useChatStore.getState().activeConversationId;
+      if (wasNew && id) moveDraft(NEW_CONVERSATION_DRAFT, id);
+    },
+    [handleSend],
   );
 
   const handleRegenerate = useCallback(() => {
@@ -313,7 +325,7 @@ export function ChatWorkspace() {
                 <ChatEmptyState
                   appName={APP_NAME}
                   aguiUrl={aguiUrl}
-                  onSelectPrompt={handleSend}
+                  onSelectPrompt={handleSelectPrompt}
                 />
               ) : (
                 <div className="divide-workspace-divider/50 flex-1 divide-y">
@@ -355,6 +367,7 @@ export function ChatWorkspace() {
                 onStop={stopStreaming}
                 onNewChat={startNewChat}
                 isStreaming={isStreaming}
+                draftKey={activeConversationId ?? NEW_CONVERSATION_DRAFT}
               />
             </div>
           </footer>

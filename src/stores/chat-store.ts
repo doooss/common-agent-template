@@ -9,6 +9,7 @@ import type {
   ToolCallStatus,
 } from '@/types/chat';
 import { startAguiTurn, type AguiStreamCallbacks } from '@/lib/agui-client';
+import { clearDraft, pruneDrafts } from '@/lib/composer-draft';
 import { getErrorMessage, randomId } from '@/lib/utils';
 import { useWorkspaceViewStore } from './workspace-view-store';
 
@@ -832,6 +833,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         (c) => !deleted.has(c.id),
       );
       observeStamps(stored);
+      pruneDrafts(deleted);
       set({
         conversations: stored,
         activeConversationId: stored[0]?.id ?? null,
@@ -879,6 +881,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         activeRun?.abort();
       }
       recordTombstone(id);
+      clearDraft(id);
       set((state) => {
         const conversations = state.conversations.filter(
           (conv) => conv.id !== id,
