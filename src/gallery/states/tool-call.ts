@@ -45,8 +45,8 @@ export const toolCallStates: CardState<ChatToolCall>[] = [
     payload: {
       id: 'tc-error',
       name: 'fetch_workspace_metrics',
-      rawArgs: '{"range":"30d"}',
-      args: { range: '30d' },
+      rawArgs: '{"period":"last_30_days"}',
+      args: { period: 'last_30_days' },
       status: 'error',
     },
   },

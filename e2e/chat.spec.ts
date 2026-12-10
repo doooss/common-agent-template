@@ -53,3 +53,15 @@ test('keeps an unsent draft across a reload', async ({ page }) => {
   await page.reload();
   await expect(composer(page)).toHaveValue('보내지 않은 글');
 });
+
+test('survives tool names that match inherited object methods', async ({
+  page,
+}) => {
+  await send(page, '내장 이름 보여줘');
+  await expect(page.getByRole('button', { name: /Constructor/ })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /Has Own Property|HasOwnProperty/ }),
+  ).toBeVisible();
+  await expect(page.getByText('끝', { exact: true })).toBeVisible();
+  await expect(composer(page)).toBeVisible();
+});

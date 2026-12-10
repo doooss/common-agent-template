@@ -12,7 +12,7 @@ test('renders the demo dashboard from the built-in endpoint', async ({
   await composer.fill('이번 달 서비스 지표 대시보드를 보여줘');
   await composer.press('Enter');
   // 실제 스트림 — dev 서버가 첫 요청에 경로를 컴파일하고 데모가 천천히 흘려보낸다
-  await expect(page.getByText('Fetch Workspace Metrics')).toBeVisible({
+  await expect(page.getByText('워크스페이스 지표 조회')).toBeVisible({
     timeout: 30_000,
   });
   await expect(page.getByRole('button', { name: '메시지 전송' })).toBeVisible({

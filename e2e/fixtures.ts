@@ -71,6 +71,31 @@ export const SCENARIOS: [keyword: string, Scenario][] = [
     (ids) => [started(ids), ...text('m-1', '중간까지만')],
   ],
   [
+    '내장 이름',
+    // 도구 이름은 에이전트가 정한다 — 객체의 상속 메서드 이름도 화면을 깨지 않아야 한다
+    (ids) => [
+      started(ids),
+      ...['constructor', 'hasOwnProperty'].flatMap(
+        (name) =>
+          [
+            {
+              type: EventType.TOOL_CALL_START,
+              toolCallId: name,
+              toolCallName: name,
+            },
+            {
+              type: EventType.TOOL_CALL_ARGS,
+              toolCallId: name,
+              delta: '{"pre":{"x":1}}',
+            },
+            { type: EventType.TOOL_CALL_END, toolCallId: name },
+          ] as BaseEvent[],
+      ),
+      ...text('m-1', '끝'),
+      finished(ids),
+    ],
+  ],
+  [
     '긴 답변',
     // 화면보다 긴 답변 — 스크롤 · 최신으로 버튼을 본다
     (ids) => [
