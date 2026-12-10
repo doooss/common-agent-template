@@ -20,7 +20,7 @@
 set -eu
 
 SRC=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-KIT_SCRIPTS="commit-audit pr-body release"
+KIT_SCRIPTS="commit-audit pr-body release md-links"
 REMOVED=".github/scripts/ship-gate.mjs .github/scripts/ship-gate.test.mjs"
 CI_MARK='# ─── 프로젝트별'
 LABEL_MARK='# ─── 공용'
