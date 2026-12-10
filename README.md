@@ -26,10 +26,26 @@ pnpm test          # Vitest 단위 테스트 (AG-UI SSE & OpenUI Lang 파서 검
 pnpm build         # Next.js 프로덕션 빌드
 ```
 
+작업 중에는 바꾼 영역의 빠른 검사를 돌립니다. git이 추적하는 파일만 보는 검사가 있으므로 새 파일은 `git add` 한 뒤 돌립니다.
+
+| 바꾼 영역 | 빠른 검사 |
+| --- | --- |
+| 앱 코드 `src/` | `pnpm test src/<파일·디렉터리>`, `pnpm exec eslint src/<파일·디렉터리>`, `pnpm check-types` |
+| 설정·의존성 (`next.config.ts`, `tsconfig.json`, `package.json` 등) | `pnpm install`, 위 검증 명령 다섯 개, `node .github/scripts/pins.mjs` |
+| `.github/` (kit 스크립트·워크플로·설정) | `node --test .github/scripts/<이름>.test.mjs`, `node .github/scripts/pins.mjs`, `pnpm format:check` |
+| Markdown 문서 | `node .github/scripts/md-links.mjs` (README·AGENTS·`.claude/`는 Prettier 검사 대상이 아닙니다) |
+
+PR 전에는 영역과 상관없이 CI의 `verify`·`scripts` job과 같은 전체 검사를 돌립니다. 커밋 형식은 CI의 Commit audit이 검사합니다(로컬: `node .github/scripts/commit-audit.mjs --range origin/main..HEAD`).
+
+```sh
+pnpm format:check && pnpm check-types && pnpm lint && pnpm test && pnpm build
+node --test ".github/scripts/*.test.mjs"
+```
+
 ## 새 프로젝트에 적용
 
 1. 이 폴더의 내용을 새 프로젝트 루트에 복사합니다. `.claude/`, `.github/` 등 숨김 폴더도 포함합니다. 기존 프로젝트에 적용할 때는 동명의 지침과 워크플로를 비교하고 필요한 항목을 병합합니다.
-2. 프로젝트 README에 지원 환경과 설치, 실행, 검증 명령을 기록하고 같은 명령을 [`ci.yml`](.github/workflows/ci.yml)의 `verify` job에 넣습니다. 모노레포라면 하위 프로젝트의 `AGENTS.md`에 해당 범위의 명령과 제약을 둡니다. Claude Code에서도 하위 `AGENTS.md`를 적용하려면 같은 디렉터리의 `CLAUDE.md`에서 가져옵니다. [Claude Code 지침 문서](https://code.claude.com/docs/en/memory)
+2. 프로젝트 README에 지원 환경과 설치, 실행, 검증 명령을 기록합니다. 바꾼 영역별 빠른 검사 표도 함께 둡니다. 검증 명령은 [`ci.yml`](.github/workflows/ci.yml)의 `verify` job에 넣습니다(kit 스크립트 검사는 공용 `scripts` job이 실행합니다). 모노레포라면 하위 프로젝트의 `AGENTS.md`에 해당 범위의 명령과 제약을 둡니다. Claude Code에서도 하위 `AGENTS.md`를 적용하려면 같은 디렉터리의 `CLAUDE.md`에서 가져옵니다. [Claude Code 지침 문서](https://code.claude.com/docs/en/memory)
 3. pstack을 설치합니다. Claude Code는 저장소를 열면 [`.claude/settings.json`](.claude/settings.json)이 `pstack@cursor-plugins` 설치를 제안합니다. Cursor에서는 `/add-plugin pstack`을 실행합니다. 처음 한 번 `/pstack:setup-pstack`(Cursor `/setup-pstack`)으로 모델을 고릅니다.
 4. 엄밀함이 필요한 작업은 `/pstack:poteto-mode`(Cursor `/poteto-mode`)로 시작합니다. 자세한 기준은 [pstack 규칙](.claude/rules/pstack.md)에 있습니다.
 
