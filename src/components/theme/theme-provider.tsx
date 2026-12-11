@@ -20,6 +20,7 @@ function fontStack(value: string, fallback: string) {
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const theme = useWorkspaceViewStore((state) => state.theme);
   const colorScheme = useColorScheme(theme);
+  const tone = useWorkspaceViewStore((state) => state.tone);
   const darkTheme = useWorkspaceViewStore((state) => state.darkTheme);
   const accent = useWorkspaceViewStore((state) => state.accent);
   const uiScale = useWorkspaceViewStore((state) => state.uiScale);
@@ -45,13 +46,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     root.classList.remove('light', 'dark');
     root.classList.add(colorScheme);
     root.dataset.openuiTheme = colorScheme;
+    root.dataset.tone = tone;
     root.style.colorScheme = colorScheme;
     applyWorkspaceColors(
       root.style,
       colorScheme === 'dark' ? darkTheme : 'default',
       accent,
     );
-  }, [ready, colorScheme, darkTheme, accent]);
+  }, [ready, colorScheme, tone, darkTheme, accent]);
 
   useEffect(() => {
     if (!ready) return;

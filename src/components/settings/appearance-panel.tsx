@@ -6,12 +6,14 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ThemeToggle } from '@/components/theme/theme-toggle';
+import { ToneOptions } from '@/components/theme/tone-options';
 import { useColorScheme } from '@/components/theme/use-color-scheme';
 import {
   darkThemeColors,
   darkThemes,
   type DarkThemeId,
 } from '@/lib/dark-themes';
+import { tones } from '@/lib/tones';
 import {
   DEFAULT_AGUI_URL,
   isValidAguiUrl,
@@ -37,6 +39,7 @@ const BUILTIN_FONTS = [
 
 const INTERFACE_DEFAULTS = {
   theme: defaults.theme,
+  tone: defaults.tone,
   darkTheme: defaults.darkTheme,
   accent: defaults.accent,
   uiScale: defaults.uiScale,
@@ -165,11 +168,12 @@ export function AppearancePanel({ openerRef, onClose }: AppearancePanelProps) {
   const mode = useColorScheme(view.theme);
   const isCompact = useIsCompactViewport();
   const darkPalette = darkThemeColors(view.darkTheme);
+  const tonePreview = tones[view.tone].preview;
   const resolvedAccent =
     view.accent === 'default'
       ? mode === 'dark'
-        ? (darkPalette?.accent ?? '#ededed')
-        : '#0d0d0d'
+        ? (darkPalette?.accent ?? tonePreview.darkPrimary)
+        : tonePreview.lightPrimary
       : view.accent;
 
   const panelRef = useRef<HTMLElement>(null);
@@ -413,6 +417,15 @@ export function AppearancePanel({ openerRef, onClose }: AppearancePanelProps) {
               <ThemeToggle variant="options" />
             </div>
 
+            <div className="grid gap-1.5">
+              <p className="text-body font-medium">톤</p>
+              <ToneOptions />
+              <p className="text-meta text-muted-foreground">
+                {tones[view.tone].detail} · 다크 테마 프리셋을 고르면 다크
+                모드에서는 프리셋 색이 우선합니다.
+              </p>
+            </div>
+
             <div className="grid gap-1">
               <label
                 htmlFor={darkThemeSelectId}
@@ -431,7 +444,7 @@ export function AppearancePanel({ openerRef, onClose }: AppearancePanelProps) {
                     })
                   }
                 >
-                  <option value="default">Pooka 기본 다크</option>
+                  <option value="default">톤 기본 다크</option>
                   {Object.entries(darkThemes).map(([id, palette]) => (
                     <option key={id} value={id}>
                       {palette.name}
@@ -442,22 +455,26 @@ export function AppearancePanel({ openerRef, onClose }: AppearancePanelProps) {
                   aria-hidden="true"
                   className="flex h-8 items-center gap-1.5 rounded-md border px-2"
                   style={{
-                    backgroundColor: darkPalette?.background ?? '#181818',
-                    color: darkPalette?.foreground ?? '#eeeeee',
+                    backgroundColor:
+                      darkPalette?.background ?? tonePreview.darkBackground,
+                    color:
+                      darkPalette?.foreground ?? tonePreview.darkForeground,
                   }}
                 >
                   <span
                     className="size-3 rounded-sm border"
                     style={{
-                      backgroundColor: darkPalette?.surface ?? '#212121',
-                      borderColor: darkPalette?.input ?? '#929292',
+                      backgroundColor:
+                        darkPalette?.surface ?? tonePreview.darkSurface,
+                      borderColor: darkPalette?.input ?? tonePreview.darkInput,
                     }}
                   />
                   <span className="text-meta font-mono font-semibold">Aa</span>
                   <span
                     className="size-2.5 rounded-sm"
                     style={{
-                      backgroundColor: darkPalette?.accent ?? '#ededed',
+                      backgroundColor:
+                        darkPalette?.accent ?? tonePreview.darkPrimary,
                     }}
                   />
                 </span>

@@ -19,6 +19,7 @@ import {
 import { Code2, Eye, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from './copy-button';
+import { OpenUIToneTheme } from './openui-tone-theme';
 
 interface OpenUIBlockProps {
   code: string;
@@ -233,12 +234,14 @@ export function OpenUIBlock({
           onShowSource={() => setShowSource(true)}
         >
           <div className="openui-surface text-chat-content min-w-0">
-            <Renderer
-              library={library}
-              response={code}
-              isStreaming={isStreaming || interrupted}
-              onAction={handleAction}
-            />
+            <OpenUIToneTheme>
+              <Renderer
+                library={library}
+                response={code}
+                isStreaming={isStreaming || interrupted}
+                onAction={handleAction}
+              />
+            </OpenUIToneTheme>
           </div>
         </OpenUIErrorBoundary>
       )}

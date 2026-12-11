@@ -71,6 +71,15 @@ function statusTint(status: string, surface: string) {
   return `color-mix(in srgb, ${status} 10%, ${surface})`;
 }
 
+type PresetColors = (typeof catalog)[keyof typeof catalog]['colors'];
+
+/** Presets have no sidebar color; derive it from their surfaces as the sidebar did before tones defined one. */
+export function presetSidebar(
+  colors: Pick<PresetColors, 'background' | 'muted'>,
+) {
+  return `color-mix(in oklab, ${colors.background}, ${colors.muted} 32%)`;
+}
+
 export function applyWorkspaceColors(
   style: CSSStyleDeclaration,
   id: DarkThemeId,
@@ -80,6 +89,8 @@ export function applyWorkspaceColors(
   for (const [property, role] of Object.entries(colorTokens)) {
     setColor(style, property, colors?.[role]);
   }
+  setColor(style, '--color-sidebar', colors && presetSidebar(colors));
+  setColor(style, '--color-sidebar-accent', colors?.selection);
   setColor(style, '--color-primary', colors?.link);
   setColor(
     style,

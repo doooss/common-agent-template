@@ -98,4 +98,25 @@ describe('AppearancePanel', () => {
     await user.type(customInput, 'IBM Plex Sans KR{Enter}');
     expect(useWorkspaceViewStore.getState().uiFont).toBe('IBM Plex Sans KR');
   });
+
+  it('picks a tone and returns to natural with the interface defaults', async () => {
+    const user = userEvent.setup();
+    render(<AppearancePanel onClose={vi.fn()} />);
+
+    await user.click(screen.getByRole('radio', { name: 'Warm' }));
+    expect(useWorkspaceViewStore.getState().tone).toBe('warm');
+    expect(
+      JSON.parse(
+        window.localStorage.getItem('agent-studio.workspace-view.v1') ?? '{}',
+      ).tone,
+    ).toBe('warm');
+    expect(screen.getByText(/3000K · 읽기/)).toBeInTheDocument();
+
+    const [, interfaceReset] = screen.getAllByRole('button', {
+      name: '기본값 복원',
+    });
+    await user.click(interfaceReset!);
+    expect(useWorkspaceViewStore.getState().tone).toBe('natural');
+    expect(screen.getByRole('radio', { name: 'Natural' })).toBeChecked();
+  });
 });

@@ -1,4 +1,5 @@
-import { darkThemes } from '@/lib/dark-themes';
+import { darkThemes, presetSidebar } from '@/lib/dark-themes';
+import { DEFAULT_TONE, tones } from '@/lib/tones';
 
 // 'use client' 모듈의 상수는 서버 컴포넌트에서 값으로 import 되지 않으므로 여기 둔다.
 export const WORKSPACE_VIEW_STORAGE_KEY = 'agent-studio.workspace-view.v1';
@@ -18,12 +19,15 @@ const BOOT_TOKENS = {
 const palettes = Object.fromEntries(
   Object.entries(darkThemes).map(([id, theme]) => [
     id,
-    Object.fromEntries(
-      Object.entries(BOOT_TOKENS).map(([property, role]) => [
-        property,
-        theme.colors[role],
-      ]),
-    ),
+    {
+      ...Object.fromEntries(
+        Object.entries(BOOT_TOKENS).map(([property, role]) => [
+          property,
+          theme.colors[role],
+        ]),
+      ),
+      '--color-sidebar': presetSidebar(theme.colors),
+    },
   ]),
 );
 
@@ -31,7 +35,9 @@ const palettes = Object.fromEntries(
 export function themeBootScript(): string {
   return `(function(){try{var v=JSON.parse(localStorage.getItem(${JSON.stringify(
     WORKSPACE_VIEW_STORAGE_KEY,
-  )})||'{}')||{};var p=v.theme==='light'||v.theme==='dark'?v.theme:'system';var d=p==='dark'||(p==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var s=d?'dark':'light';var r=document.documentElement;r.classList.remove('light','dark');r.classList.add(s);r.dataset.openuiTheme=s;r.style.colorScheme=s;var P=${JSON.stringify(
+  )})||'{}')||{};var p=v.theme==='light'||v.theme==='dark'?v.theme:'system';var d=p==='dark'||(p==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var s=d?'dark':'light';var r=document.documentElement;r.classList.remove('light','dark');r.classList.add(s);r.dataset.openuiTheme=s;r.style.colorScheme=s;r.dataset.tone=Object.prototype.hasOwnProperty.call(${JSON.stringify(
+    Object.fromEntries(Object.keys(tones).map((id) => [id, 1])),
+  )},v.tone)?v.tone:${JSON.stringify(DEFAULT_TONE)};var P=${JSON.stringify(
     palettes,
   )};var c=d&&Object.prototype.hasOwnProperty.call(P,v.darkTheme)&&P[v.darkTheme];if(c){for(var k in c)r.style.setProperty(k,c[k]);}}catch(e){}try{var L=JSON.parse(localStorage.getItem(${JSON.stringify(
     WORKSPACE_CSS_CACHE_KEY,

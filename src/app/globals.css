@@ -4,9 +4,10 @@
 
 /* Destructive red, shared across every theme. */
 :root {
-  --destructive-red: oklch(52% 0.2 27);
-  --destructive-red-foreground: oklch(98.5% 0 0);
-  --destructive-red-dark: oklch(70% 0.16 25);
+  --destructive-red: oklch(57.7% 0.215 27.3);
+  --destructive-red-foreground: oklch(99% 0 0);
+  /* Dark text on the dark-mode red: white on it is only 3.77:1. */
+  --destructive-red-dark: oklch(62% 0.19 25);
   --destructive-red-dark-foreground: oklch(20% 0.04 27);
   --workspace-divider: color-mix(
     in oklab,
@@ -21,7 +22,11 @@
 }
 
 /* =========================================================================
-   Pooka Design System Tokens — warm cream light theme & soft near-black dark
+   Design tokens — three white-point tones (data-tone on <html>):
+   natural 4000K (default), warm 3000K (reading), cool 6000K (coding),
+   each with a light and a dark palette.
+   --color-input is the emphasis border of controls, not a fill, so it is
+   kept at 3:1 or more against cards.
    ========================================================================= */
 
 @theme {
@@ -40,26 +45,28 @@
   );
   --color-chart: oklch(55% var(--brand-c) var(--brand-h));
 
-  /* Light theme — Pooka warm cream */
-  --color-background: oklch(96% 0.005 90);
-  --color-foreground: oklch(15% 0 0);
+  /* Light — natural white (4000K) */
+  --color-background: oklch(99.2% 0.004 80);
+  --color-foreground: oklch(18.5% 0.008 80);
   --color-card: oklch(100% 0 0);
-  --color-card-foreground: oklch(15% 0 0);
+  --color-card-foreground: oklch(18.5% 0.008 80);
   --color-popover: oklch(100% 0 0);
-  --color-popover-foreground: oklch(15% 0 0);
-  --color-primary: oklch(15% 0 0);
-  --color-primary-foreground: oklch(98% 0 0);
-  --color-secondary: oklch(93% 0.005 90);
-  --color-secondary-foreground: oklch(20% 0 0);
-  --color-muted: oklch(93% 0.005 90);
-  --color-muted-foreground: oklch(45% 0 0);
-  --color-accent: oklch(93% 0.005 90);
-  --color-accent-foreground: oklch(20% 0 0);
+  --color-popover-foreground: oklch(18.5% 0.008 80);
+  --color-primary: oklch(23% 0.008 80);
+  --color-primary-foreground: oklch(98.5% 0.004 80);
+  --color-secondary: oklch(94.8% 0.007 80);
+  --color-secondary-foreground: oklch(22% 0.008 80);
+  --color-muted: oklch(95.5% 0.006 80);
+  --color-muted-foreground: oklch(48% 0.01 80);
+  --color-accent: oklch(93.5% 0.008 80);
+  --color-accent-foreground: oklch(18.5% 0.008 80);
   --color-destructive: var(--destructive-red);
   --color-destructive-foreground: var(--destructive-red-foreground);
-  --color-border: oklch(88% 0.005 90);
-  --color-input: #77716c;
-  --color-ring: #2548a4;
+  --color-border: oklch(89.5% 0.008 80);
+  --color-input: oklch(60% 0.01 80);
+  --color-sidebar: oklch(95.8% 0.008 80);
+  --color-sidebar-accent: oklch(91.5% 0.009 80);
+  --color-ring: oklch(45% 0.012 80);
   --color-link: #2548a4;
   --color-scrim: rgb(11 11 11 / 0.24);
 
@@ -130,32 +137,34 @@
   --color-workspace-divider: var(--workspace-divider);
 }
 
-/* Dark theme — Pooka softer near-black */
+/* Dark — natural white (4000K) */
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
-    --color-background: #181818;
-    --color-foreground: #eeeeee;
-    --color-card: #212121;
-    --color-card-foreground: #eeeeee;
-    --color-popover: #212121;
-    --color-popover-foreground: #eeeeee;
-    --color-primary: oklch(95% 0 0);
-    --color-primary-foreground: #181818;
-    --color-secondary: #292929;
-    --color-secondary-foreground: oklch(95% 0 0);
-    --color-muted: #292929;
-    --color-muted-foreground: #a6a6a6;
-    --color-accent: #303030;
-    --color-accent-foreground: oklch(95% 0 0);
-    --color-border: #3c3c3c;
-    --color-input: #929292;
+    --color-background: oklch(16.5% 0.005 80);
+    --color-foreground: oklch(93.5% 0.005 80);
+    --color-card: oklch(21.5% 0.006 80);
+    --color-card-foreground: oklch(93.5% 0.005 80);
+    --color-popover: oklch(21.5% 0.006 80);
+    --color-popover-foreground: oklch(93.5% 0.005 80);
+    --color-primary: oklch(93% 0.006 80);
+    --color-primary-foreground: oklch(16.5% 0.005 80);
+    --color-secondary: oklch(24.5% 0.006 80);
+    --color-secondary-foreground: oklch(93.5% 0.005 80);
+    --color-muted: oklch(22.5% 0.006 80);
+    --color-muted-foreground: oklch(66% 0.008 80);
+    --color-accent: oklch(26.5% 0.007 80);
+    --color-accent-foreground: oklch(95% 0.005 80);
+    --color-border: oklch(27.5% 0.006 80);
+    --color-input: oklch(55% 0.008 80);
+    --color-sidebar: oklch(20.2% 0.006 80);
+    --color-sidebar-accent: oklch(25.8% 0.007 80);
     --color-chart: var(--color-brand);
     --color-status-warning: #ffd091;
     --color-status-danger: #ffb2b0;
     --color-status-success: #98d6b2;
     --color-destructive: var(--destructive-red-dark);
     --color-destructive-foreground: var(--destructive-red-dark-foreground);
-    --color-ring: #9ab6fe;
+    --color-ring: oklch(60% 0.01 80);
     --color-link: #9ab6fe;
     --color-scrim: rgb(0 0 0 / 0.56);
     --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4);
@@ -165,34 +174,129 @@
 }
 
 :root.dark {
-  --color-background: #181818;
-  --color-foreground: #eeeeee;
-  --color-card: #212121;
-  --color-card-foreground: #eeeeee;
-  --color-popover: #212121;
-  --color-popover-foreground: #eeeeee;
-  --color-primary: oklch(95% 0 0);
-  --color-primary-foreground: #181818;
-  --color-secondary: #292929;
-  --color-secondary-foreground: oklch(95% 0 0);
-  --color-muted: #292929;
-  --color-muted-foreground: #a6a6a6;
-  --color-accent: #303030;
-  --color-accent-foreground: oklch(95% 0 0);
-  --color-border: #3c3c3c;
-  --color-input: #929292;
+  --color-background: oklch(16.5% 0.005 80);
+  --color-foreground: oklch(93.5% 0.005 80);
+  --color-card: oklch(21.5% 0.006 80);
+  --color-card-foreground: oklch(93.5% 0.005 80);
+  --color-popover: oklch(21.5% 0.006 80);
+  --color-popover-foreground: oklch(93.5% 0.005 80);
+  --color-primary: oklch(93% 0.006 80);
+  --color-primary-foreground: oklch(16.5% 0.005 80);
+  --color-secondary: oklch(24.5% 0.006 80);
+  --color-secondary-foreground: oklch(93.5% 0.005 80);
+  --color-muted: oklch(22.5% 0.006 80);
+  --color-muted-foreground: oklch(66% 0.008 80);
+  --color-accent: oklch(26.5% 0.007 80);
+  --color-accent-foreground: oklch(95% 0.005 80);
+  --color-border: oklch(27.5% 0.006 80);
+  --color-input: oklch(55% 0.008 80);
+  --color-sidebar: oklch(20.2% 0.006 80);
+  --color-sidebar-accent: oklch(25.8% 0.007 80);
   --color-chart: var(--color-brand);
   --color-status-warning: #ffd091;
   --color-status-danger: #ffb2b0;
   --color-status-success: #98d6b2;
   --color-destructive: var(--destructive-red-dark);
   --color-destructive-foreground: var(--destructive-red-dark-foreground);
-  --color-ring: #9ab6fe;
+  --color-ring: oklch(60% 0.01 80);
   --color-link: #9ab6fe;
   --color-scrim: rgb(0 0 0 / 0.56);
   --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-menu: 0 8px 24px rgb(0 0 0 / 0.4), 0 1px 4px rgb(0 0 0 / 0.3);
   --shadow-dialog: 0 16px 40px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.3);
+}
+
+/* Warm white (3000K) — reading. The brand moves to amber: the default blue
+   sits apart from the cream surfaces. */
+:root[data-tone='warm'] {
+  --brand-h: 55;
+  --brand-c: 0.14;
+  --color-background: oklch(98.5% 0.012 75);
+  --color-foreground: oklch(20% 0.016 65);
+  --color-card: oklch(99.5% 0.008 75);
+  --color-card-foreground: oklch(20% 0.016 65);
+  --color-popover: oklch(99.5% 0.008 75);
+  --color-popover-foreground: oklch(20% 0.016 65);
+  --color-primary: oklch(25% 0.022 60);
+  --color-primary-foreground: oklch(98.5% 0.012 75);
+  --color-secondary: oklch(93.8% 0.018 72);
+  --color-secondary-foreground: oklch(22% 0.016 65);
+  --color-muted: oklch(94.6% 0.015 72);
+  --color-muted-foreground: oklch(48% 0.02 68);
+  --color-accent: oklch(92.2% 0.02 72);
+  --color-accent-foreground: oklch(20% 0.016 65);
+  --color-border: oklch(88.5% 0.018 72);
+  --color-input: oklch(60% 0.02 68);
+  --color-sidebar: oklch(94.8% 0.018 72);
+  --color-sidebar-accent: oklch(90.2% 0.022 72);
+  --color-ring: oklch(50% 0.03 65);
+}
+
+:root.dark[data-tone='warm'] {
+  --color-background: oklch(16.5% 0.011 62);
+  --color-foreground: oklch(93.5% 0.012 75);
+  --color-card: oklch(21.5% 0.013 62);
+  --color-card-foreground: oklch(93.5% 0.012 75);
+  --color-popover: oklch(21.5% 0.013 62);
+  --color-popover-foreground: oklch(93.5% 0.012 75);
+  --color-primary: oklch(92% 0.018 75);
+  --color-primary-foreground: oklch(16.5% 0.011 62);
+  --color-secondary: oklch(24.8% 0.015 62);
+  --color-secondary-foreground: oklch(93.5% 0.012 75);
+  --color-muted: oklch(22.8% 0.014 62);
+  --color-muted-foreground: oklch(67% 0.018 70);
+  --color-accent: oklch(26.8% 0.016 62);
+  --color-accent-foreground: oklch(95% 0.012 75);
+  --color-border: oklch(27.8% 0.015 62);
+  --color-input: oklch(55% 0.016 65);
+  --color-sidebar: oklch(20.4% 0.013 62);
+  --color-sidebar-accent: oklch(26% 0.016 62);
+  --color-ring: oklch(62% 0.025 68);
+}
+
+/* Cool white (6000K) — coding. Keeps the blue brand, which shares its hue. */
+:root[data-tone='cool'] {
+  --color-background: oklch(99.4% 0.004 250);
+  --color-foreground: oklch(17.5% 0.014 255);
+  --color-card: oklch(100% 0 0);
+  --color-card-foreground: oklch(17.5% 0.014 255);
+  --color-popover: oklch(100% 0 0);
+  --color-popover-foreground: oklch(17.5% 0.014 255);
+  --color-primary: oklch(22% 0.02 255);
+  --color-primary-foreground: oklch(99% 0.004 250);
+  --color-secondary: oklch(94.8% 0.01 250);
+  --color-secondary-foreground: oklch(20% 0.014 255);
+  --color-muted: oklch(95.5% 0.009 250);
+  --color-muted-foreground: oklch(47% 0.016 252);
+  --color-accent: oklch(93.2% 0.012 250);
+  --color-accent-foreground: oklch(17.5% 0.014 255);
+  --color-border: oklch(89.5% 0.011 250);
+  --color-input: oklch(60% 0.016 252);
+  --color-sidebar: oklch(95.8% 0.01 250);
+  --color-sidebar-accent: oklch(91.4% 0.013 250);
+  --color-ring: oklch(48% 0.025 252);
+}
+
+:root.dark[data-tone='cool'] {
+  --color-background: oklch(16.2% 0.011 255);
+  --color-foreground: oklch(94% 0.006 250);
+  --color-card: oklch(21.2% 0.013 255);
+  --color-card-foreground: oklch(94% 0.006 250);
+  --color-popover: oklch(21.2% 0.013 255);
+  --color-popover-foreground: oklch(94% 0.006 250);
+  --color-primary: oklch(93% 0.01 250);
+  --color-primary-foreground: oklch(16.2% 0.011 255);
+  --color-secondary: oklch(24.5% 0.014 255);
+  --color-secondary-foreground: oklch(94% 0.006 250);
+  --color-muted: oklch(22.4% 0.013 255);
+  --color-muted-foreground: oklch(66% 0.015 252);
+  --color-accent: oklch(26.5% 0.015 255);
+  --color-accent-foreground: oklch(95% 0.006 250);
+  --color-border: oklch(27.5% 0.014 255);
+  --color-input: oklch(55% 0.015 252);
+  --color-sidebar: oklch(20% 0.013 255);
+  --color-sidebar-accent: oklch(25.6% 0.015 255);
+  --color-ring: oklch(60% 0.025 252);
 }
 
 /* =========================================================================

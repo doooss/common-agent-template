@@ -3,11 +3,15 @@
   background: var(--color-background);
 }
 
+/* The tone's sidebar sits a step away from the canvas, so its selected row
+   (accent) and hover (muted) are re-pointed to steps measured from it. */
 .sidebarSurface {
-  background: color-mix(
+  background: var(--color-sidebar);
+  --color-accent: var(--color-sidebar-accent);
+  --color-muted: color-mix(
     in oklab,
-    var(--color-background),
-    var(--color-muted) 32%
+    var(--color-sidebar-accent) 50%,
+    var(--color-sidebar)
   );
 }
 

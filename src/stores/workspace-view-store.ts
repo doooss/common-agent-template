@@ -3,12 +3,14 @@
 import { create } from 'zustand';
 import { WORKSPACE_VIEW_STORAGE_KEY } from '@/components/theme/theme-script';
 import { isDarkThemeId, type DarkThemeId } from '@/lib/dark-themes';
+import { DEFAULT_TONE, isToneId, type ToneId } from '@/lib/tones';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 export type BuiltinFontPreference = 'app' | 'systemSans' | 'systemSerif';
 
 export interface WorkspaceView {
   theme: ThemePreference;
+  tone: ToneId;
   darkTheme: DarkThemeId;
   accent: string;
   uiScale: number;
@@ -54,6 +56,7 @@ export const DEFAULT_AGUI_URL = isValidAguiUrl(process.env.NEXT_PUBLIC_AGUI_URL)
 /** Matches Pooka's single-base typography and workspace layout defaults. */
 export const workspaceViewDefaults: WorkspaceView = {
   theme: 'system',
+  tone: DEFAULT_TONE,
   darkTheme: 'default',
   accent: 'default',
   uiScale: 100,
@@ -133,6 +136,7 @@ export function sanitizeWorkspaceView(raw: unknown): WorkspaceView {
 
   return {
     theme,
+    tone: isToneId(input.tone) ? input.tone : workspaceViewDefaults.tone,
     darkTheme: isDarkThemeId(input.darkTheme)
       ? input.darkTheme
       : workspaceViewDefaults.darkTheme,

@@ -50,4 +50,11 @@ describe('workspace-view-store', () => {
       false,
     );
   });
+
+  it('keeps a known tone and falls back to natural for anything else', () => {
+    expect(workspaceViewDefaults.tone).toBe('natural');
+    expect(sanitizeWorkspaceView({ tone: 'warm' }).tone).toBe('warm');
+    expect(sanitizeWorkspaceView({ tone: 'sepia' }).tone).toBe('natural');
+    expect(sanitizeWorkspaceView({ tone: 'constructor' }).tone).toBe('natural');
+  });
 });

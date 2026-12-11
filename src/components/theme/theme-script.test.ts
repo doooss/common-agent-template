@@ -14,6 +14,7 @@ afterEach(() => {
   root.className = '';
   root.removeAttribute('style');
   delete root.dataset.openuiTheme;
+  delete root.dataset.tone;
   vi.unstubAllGlobals();
 });
 
@@ -30,6 +31,29 @@ describe('themeBootScript (runs before first paint)', () => {
     expect(root.style.getPropertyValue('--color-background')).toBe(
       darkThemes.dracula.colors.background,
     );
+    expect(root.style.getPropertyValue('--color-sidebar')).toContain(
+      darkThemes.dracula.colors.background,
+    );
+  });
+
+  it('applies the saved tone, and natural for an unknown or missing one', () => {
+    localStorage.setItem(
+      WORKSPACE_VIEW_STORAGE_KEY,
+      JSON.stringify({ theme: 'light', tone: 'warm' }),
+    );
+    run();
+    expect(root.dataset.tone).toBe('warm');
+
+    localStorage.setItem(
+      WORKSPACE_VIEW_STORAGE_KEY,
+      JSON.stringify({ theme: 'light', tone: 'toString' }),
+    );
+    run();
+    expect(root.dataset.tone).toBe('natural');
+
+    localStorage.clear();
+    run();
+    expect(root.dataset.tone).toBe('natural');
   });
 
   it('follows the system preference and skips dark palettes in light mode', () => {
