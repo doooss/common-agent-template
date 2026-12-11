@@ -12,14 +12,14 @@ import {
   Renderer,
   type ActionEvent,
 } from '@openuidev/react-lang';
-import {
-  openuiChatLibrary,
-  openuiLibrary,
-} from '@openuidev/react-ui/genui-lib';
 import { Code2, Eye, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from './copy-button';
 import { OpenUIToneTheme } from './openui-tone-theme';
+import {
+  zoomableOpenuiChatLibrary,
+  zoomableOpenuiLibrary,
+} from './openui-zoomable-library';
 
 interface OpenUIBlockProps {
   code: string;
@@ -173,7 +173,9 @@ export function OpenUIBlock({
 }: OpenUIBlockProps) {
   const [showSource, setShowSource] = useState(false);
   const library =
-    libraryKind === 'standard' ? openuiLibrary : openuiChatLibrary;
+    libraryKind === 'standard'
+      ? zoomableOpenuiLibrary
+      : zoomableOpenuiChatLibrary;
 
   const handleAction = useCallback(
     (event: ActionEvent) => {

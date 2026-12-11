@@ -7,6 +7,7 @@ import rehypeHighlight from 'rehype-highlight';
 import { ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { CopyButton } from './copy-button';
+import { ZoomableImage } from './zoomable-image';
 
 const SAFE_RASTER_DATA_IMAGE_RE =
   /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,/i;
@@ -145,12 +146,18 @@ export function MarkdownContent({ content }: { content: string }) {
             SAME_ORIGIN_PATH_RE.test(url)
           ) {
             return (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <ZoomableImage
                 src={url}
-                alt={alt ?? ''}
-                className="max-w-full rounded-md"
-              />
+                alt={alt}
+                className="inline-block align-top"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={url}
+                  alt={alt ?? ''}
+                  className="max-w-full rounded-md"
+                />
+              </ZoomableImage>
             );
           }
           return (

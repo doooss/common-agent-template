@@ -1,5 +1,6 @@
 import { test as base, expect, type Page, type Route } from '@playwright/test';
 import { EventType, type BaseEvent } from '@ag-ui/core';
+import { deflateSync } from 'node:zlib';
 import { statePayload } from '../src/gallery/states';
 
 // 결정론적 AG-UI 흉내 — 앱이 보내는 /api/ag-ui 요청을 가로채 마지막 사용자 메시지의 키워드로 시나리오를 고르고
@@ -22,6 +23,50 @@ const started = ({ threadId, runId }: { threadId: string; runId: string }) =>
   ({ type: EventType.RUN_STARTED, threadId, runId }) as BaseEvent;
 const finished = ({ threadId, runId }: { threadId: string; runId: string }) =>
   ({ type: EventType.RUN_FINISHED, threadId, runId }) as BaseEvent;
+
+// 같은 출처 경로의 견본 이미지 — 화면보다 커야 맞춤 · 원본 크기 차이가 보인다
+export const SAMPLE_IMAGE = {
+  path: '/__e2e__/sample.png',
+  width: 1600,
+  height: 1000,
+};
+const SAMPLE_IMAGE_PATH = SAMPLE_IMAGE.path;
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+  let crc = 0xffffffff;
+  for (const byte of body) crc = CRC_TABLE[(crc ^ byte) & 0xff]! ^ (crc >>> 8);
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const checksum = Buffer.alloc(4);
+  checksum.writeUInt32BE((crc ^ 0xffffffff) >>> 0);
+  return Buffer.concat([length, body, checksum]);
+}
+
+/** 단색 RGB PNG */
+function solidPng(width: number, height: number): Buffer {
+  const row = Buffer.alloc(1 + width * 3);
+  for (let x = 0; x < width; x++) row.set([203, 114, 41], 1 + x * 3);
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8; // bit depth
+  header[9] = 2; // truecolor
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk('IHDR', header),
+    pngChunk('IDAT', deflateSync(Buffer.concat(Array(height).fill(row)))),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+const samplePng = solidPng(SAMPLE_IMAGE.width, SAMPLE_IMAGE.height);
 
 // 키워드 → 시나리오. 위에서부터 처음 맞는 것을 쓴다
 export const SCENARIOS: [keyword: string, Scenario][] = [
@@ -149,6 +194,21 @@ export const SCENARIOS: [keyword: string, Scenario][] = [
       finished(ids),
     ],
   ],
+  [
+    '이미지',
+    // 답변 속 마크다운 이미지와 OpenUI ImageBlock — 둘 다 눌러 크게 본다
+    (ids) => [
+      started(ids),
+      ...text(
+        'm-1',
+        `미리보기입니다.\n\n![주황 견본](${SAMPLE_IMAGE_PATH})\n\n`,
+        '```openui\n',
+        `root = Card([img])\nimg = ImageBlock("${SAMPLE_IMAGE_PATH}", "견본 사진")\n`,
+        '```',
+      ),
+      finished(ids),
+    ],
+  ],
   ['', (ids) => [started(ids), ...text('m-1', '안녕하세요.'), finished(ids)]],
 ];
 
@@ -167,6 +227,9 @@ const sse = (events: BaseEvent[]) =>
   events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('');
 
 async function mockAgui(page: Page, held: Route[]) {
+  await page.route(`**${SAMPLE_IMAGE.path}`, (route) =>
+    route.fulfill({ status: 200, contentType: 'image/png', body: samplePng }),
+  );
   await page.route('**/api/ag-ui', async (route) => {
     const body = route.request().postDataJSON() as {
       threadId?: string;
@@ -200,6 +263,14 @@ export const test = base.extend<{ consoleErrors: string[] }>({
         if (m.type() === 'error') errors.push(m.text());
       });
       page.on('pageerror', (error) => errors.push(error.message));
+      // next dev 가 띄우는 OpenUI devtools 는 첫 방문에 도움말을 열고, 열린 동안 모든 Escape 를
+      // document 캡처 단계에서 막는다. 개발자가 한 번 닫은 상태로 시작한다(production 에는 없다)
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          'openui.devtools.config',
+          JSON.stringify({ helpSeen: true }),
+        );
+      });
       const held: Route[] = [];
       await mockAgui(page, held);
       await use(errors);
