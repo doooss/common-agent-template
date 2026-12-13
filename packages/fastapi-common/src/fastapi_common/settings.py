@@ -37,8 +37,9 @@ class BaseAppSettings(BaseSettings):
     SERVICE_NAME: str = "api"
     LOG_LEVEL: LogLevel | None = None
 
-    # CORS. production must list origins explicitly ('*' rejected).
-    ALLOWED_ORIGINS: str = "*"
+    # CORS — only for browser apps that call the API directly. Empty = no CORS (cross-origin browser
+    # reads are refused). '*' is rejected in production.
+    ALLOWED_ORIGINS: str = ""
 
     # Basic auth for /api (Swagger) · /api-json · /docs (ReDoc).
     DOCS_USER: str = "admin"
@@ -66,8 +67,8 @@ class BaseAppSettings(BaseSettings):
             errors.append(
                 f"DOCS_PASSWORD: {self.APP_ENV} 에서는 기본값(admin)이 아닌 값이어야 한다"
             )
-        if self.is_production and (not self.allowed_origins or "*" in self.allowed_origins):
-            errors.append('ALLOWED_ORIGINS: production 에서는 명시해야 한다 (comma list, "*" 불가)')
+        if self.is_production and "*" in self.allowed_origins:
+            errors.append('ALLOWED_ORIGINS: production 에서는 "*" 를 쓸 수 없다 (comma list)')
         if errors:
             raise ValueError("; ".join(errors))
         return self

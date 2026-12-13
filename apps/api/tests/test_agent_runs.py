@@ -219,6 +219,68 @@ async def test_delete_session_rejects_active_run_and_allows_stale_run(
         assert deleted.status_code == 200
 
 
+async def test_a_created_session_runs_on_its_backend_and_keeps_its_title(
+    client: httpx.AsyncClient, parse_sse: Sse
+) -> None:
+    created = await client.post(
+        "/v1/sessions", json={"agent": "assistant", "title": "  Trip plan  ", "backend": "managed"}
+    )
+    assert (created.status_code, created.json()["statusCode"]) == (201, 201)
+    session = created.json()["data"]
+    assert (session["agent"], session["backend"], session["title"]) == (
+        "assistant",
+        "managed",
+        "Trip plan",
+    )
+
+    response = await run(client, {"input": "first message", "session_id": session["id"]})
+    events = parse_sse(response.text)
+    assert response.headers["x-session-id"] == session["id"]
+    assert (events[0]["backend"], events[-1]["type"]) == ("managed", "run.completed")
+    stored = (await client.get(f"/v1/sessions/{session['id']}")).json()["data"]
+    assert stored["title"] == "Trip plan"
+    runs = (await client.get(f"/v1/sessions/{session['id']}/runs")).json()["data"]
+    assert [r["prompt"] for r in runs["items"]] == ["first message"]
+
+    renamed = await client.patch(f"/v1/sessions/{session['id']}", json={"title": " Renamed "})
+    assert renamed.status_code == 200
+    assert renamed.json()["data"]["title"] == "Renamed"
+    assert (await client.get(f"/v1/sessions/{session['id']}")).json()["data"]["title"] == "Renamed"
+
+    default = await client.post("/v1/sessions", json={"agent": "assistant", "title": "t"})
+    assert default.json()["data"]["backend"] == "messages"
+
+
+async def test_session_create_and_rename_reject_bad_requests(client: httpx.AsyncClient) -> None:
+    async def create(body: dict[str, object]) -> httpx.Response:
+        return await client.post("/v1/sessions", json={"agent": "assistant", "title": "t"} | body)
+
+    session_id = (await create({})).json()["data"]["id"]
+    rejected = {
+        "blank title": await create({"title": "   "}),
+        "extra field": await create({"state": {}}),
+        "unknown agent": await create({"agent": "nope"}),
+        "unavailable backend": await create({"backend": "agent_sdk"}),
+        "blank rename": await client.patch(f"/v1/sessions/{session_id}", json={"title": " "}),
+        "extra rename": await client.patch(
+            f"/v1/sessions/{session_id}", json={"title": "x", "backend": "managed"}
+        ),
+        "unknown session": await client.patch("/v1/sessions/missing", json={"title": "x"}),
+    }
+
+    assert {k: (r.status_code, r.json()["code"]) for k, r in rejected.items()} == {
+        "blank title": (400, "BAD_REQUEST"),
+        "extra field": (400, "BAD_REQUEST"),
+        "unknown agent": (404, "AGENT_NOT_FOUND"),
+        "unavailable backend": (400, "BACKEND_NOT_AVAILABLE"),
+        "blank rename": (400, "BAD_REQUEST"),
+        "extra rename": (400, "BAD_REQUEST"),
+        "unknown session": (404, "SESSION_NOT_FOUND"),
+    }
+    unchanged = (await client.get(f"/v1/sessions/{session_id}")).json()["data"]
+    assert (unchanged["title"], unchanged["backend"]) == ("t", "messages")
+
+
 class NoteInput(ToolInput):
     text: str
 

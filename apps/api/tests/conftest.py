@@ -29,12 +29,19 @@ def _make_app(
     tmp_path: Path,
     backends: Mapping[str, Backend] | None = None,
     agents: Mapping[str, AgentSpec] | None = None,
+    api_token: str | None = None,
+    allowed_origins: str = "",
 ) -> FastAPI:
     settings = Settings(
         DATABASE_URL=f"sqlite+aiosqlite:///{tmp_path / 'test.sqlite'}",
         DB_MIGRATE_ON_START=True,
         AGENT_BACKEND="messages",
         DOCS_PASSWORD=SecretStr("docs-secret"),
+        # Explicit, so an API_TOKEN in the shell never changes what the tests see.
+        API_TOKEN=SecretStr(api_token) if api_token else None,
+        # Test clients' base_url hosts (http://test, http://t) — the open API serves loopback only.
+        ALLOWED_HOSTS="test,t",
+        ALLOWED_ORIGINS=allowed_origins,
     )
     return create_app(
         settings,
@@ -51,8 +58,11 @@ def make_app(tmp_path: Path) -> AppFactory:
     def factory(
         backends: Mapping[str, Backend] | None = None,
         agents: Mapping[str, AgentSpec] | None = None,
+        *,
+        api_token: str | None = None,
+        allowed_origins: str = "",
     ) -> FastAPI:
-        return _make_app(tmp_path, backends, agents)
+        return _make_app(tmp_path, backends, agents, api_token, allowed_origins)
 
     return factory
 

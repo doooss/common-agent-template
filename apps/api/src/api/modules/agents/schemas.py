@@ -33,6 +33,26 @@ class RunRequest(BaseModel):
         return self
 
 
+SessionTitle = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+]
+
+
+class CreateSessionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    agent: str = Field(min_length=1, max_length=48)
+    title: SessionTitle
+    backend: BackendName | None = None
+    """Defaults to AGENT_BACKEND. Every run of the session uses it."""
+
+
+class UpdateSessionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: SessionTitle
+
+
 class AgentOut(BaseModel):
     name: str
     description: str

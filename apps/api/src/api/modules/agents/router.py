@@ -1,22 +1,25 @@
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, status
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
+from api.auth import require_service_token
 from api.modules.agents.schemas import (
     AgentOut,
     AuditOut,
+    CreateSessionRequest,
     DeletedSessionOut,
     RunEventOut,
     RunOut,
     RunRequest,
     SessionOut,
+    UpdateSessionRequest,
 )
 from api.modules.agents.service import AgentRunService
 from fastapi_common import Page, PageQuery, StandardResponse, ok, page_query
 
-router = APIRouter(tags=["agents"])
+router = APIRouter(tags=["agents"], dependencies=[Depends(require_service_token)])
 
 
 def get_service(request: Request) -> AgentRunService:
@@ -59,9 +62,26 @@ async def list_sessions(
     )
 
 
+@router.post("/sessions", status_code=status.HTTP_201_CREATED)
+async def create_session(
+    body: CreateSessionRequest, service: Service
+) -> StandardResponse[SessionOut]:
+    """An empty session. Run it with `POST /agents/{name}/runs` and its `session_id`."""
+    spec = service.get_spec(body.agent)
+    row = await service.create_session(spec, title=body.title, backend=body.backend)
+    return ok(SessionOut.model_validate(row), status_code=status.HTTP_201_CREATED)
+
+
 @router.get("/sessions/{session_id}")
 async def get_session(session_id: str, service: Service) -> StandardResponse[SessionOut]:
     return ok(SessionOut.model_validate(await service.get_session(session_id)))
+
+
+@router.patch("/sessions/{session_id}")
+async def update_session(
+    session_id: str, body: UpdateSessionRequest, service: Service
+) -> StandardResponse[SessionOut]:
+    return ok(SessionOut.model_validate(await service.rename_session(session_id, body.title)))
 
 
 @router.delete("/sessions/{session_id}")

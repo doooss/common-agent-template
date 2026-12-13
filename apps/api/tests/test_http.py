@@ -43,8 +43,8 @@ async def test_unknown_route_uses_the_error_envelope(client: httpx.AsyncClient) 
     assert (body["statusCode"], body["code"], body["path"]) == (404, "NOT_FOUND", "/v1/nope?x=1")
 
 
-async def test_unhandled_errors_keep_request_id_and_cors(make_app: AppFactory) -> None:
-    app = make_app(None)
+async def test_unhandled_errors_keep_request_id_and_cors(make_app: Callable[..., FastAPI]) -> None:
+    app = make_app(None, allowed_origins="https://x.test")
 
     @app.get("/v1/boom")
     async def boom() -> None:

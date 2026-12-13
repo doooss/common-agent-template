@@ -11,6 +11,7 @@ from alembic.config import Config
 from anthropic import AsyncAnthropic
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
 from agent_core import AgentSpec, Backend, Runner
 from api.modules.agents.registry import build_agents
@@ -103,15 +104,29 @@ def create_app(
     register_exception_handlers(app, expose_internal_errors=expose)
     # Middleware: first added = innermost. Unhandled 500s are rendered inside CORS + request id.
     app.add_middleware(UnhandledErrorMiddleware, expose_internal_errors=expose)
+    # The web server calls the API server-to-server; browsers do not. CORS only when configured.
     origins = settings.allowed_origins
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=origins,
-        allow_credentials=True,
-        allow_methods=["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE"],
-        allow_headers=["Content-Type", "Authorization", "Accept", "x-request-id", "traceparent"],
-        expose_headers=["x-request-id", "x-session-id", "x-run-id"],
-    )
+    if origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_methods=["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE"],
+            allow_headers=[
+                "Content-Type",
+                "Authorization",
+                "Accept",
+                "x-request-id",
+                "traceparent",
+            ],
+            expose_headers=["x-request-id", "x-session-id", "x-run-id"],
+        )
+    # An open API (no API_TOKEN, local) answers loopback Host names only: a page on another
+    # domain that rebinds its name to 127.0.0.1 is refused. With a token the token decides.
+    if settings.api_token is None:
+        app.add_middleware(
+            TrustedHostMiddleware,
+            allowed_hosts=["localhost", "127.0.0.1", *settings.allowed_hosts],
+        )
     # Added last = outermost: every response (CORS preflight included) gets an x-request-id.
     app.add_middleware(RequestContextMiddleware)
 

@@ -105,10 +105,7 @@ class AgentRunService:
             else:
                 backend = request.backend or self.default_backend
                 session_id = ""
-            if backend not in self._runner.backend_names:
-                raise AppError(
-                    400, "BACKEND_NOT_AVAILABLE", "사용할 수 없는 백엔드입니다.", backend
-                )
+            self._require_backend(backend)
             if not session_id:
                 text = request.input or ""
                 title = text.strip()[:50] or text[:50]
@@ -117,6 +114,31 @@ class AgentRunService:
                 await session.commit()
                 session_id = row.id
         return session_id, await self._insert_run(session_id, request.input or ""), backend
+
+    def _require_backend(self, backend: str) -> None:
+        if backend not in self._runner.backend_names:
+            raise AppError(400, "BACKEND_NOT_AVAILABLE", "사용할 수 없는 백엔드입니다.", backend)
+
+    async def create_session(
+        self, spec: AgentSpec, *, title: str, backend: str | None
+    ) -> AgentSession:
+        """An empty session pinned to its backend. Its runs keep this title."""
+        backend = backend or self.default_backend
+        self._require_backend(backend)
+        async with self._db.sessions() as session, session.begin():
+            row = AgentSession(agent=spec.name, backend=backend, title=title)
+            session.add(row)
+        return row
+
+    async def rename_session(self, session_id: str, title: str) -> AgentSession:
+        async with self._db.sessions() as session, session.begin():
+            row = await session.get(AgentSession, session_id)
+            if row is None:
+                raise AppError(404, "SESSION_NOT_FOUND", "세션을 찾을 수 없습니다.")
+            # ORM update of `title` only (`updated_at` follows): a run saving `state` meanwhile
+            # is not overwritten.
+            row.title = title
+        return row
 
     async def _insert_run(self, session_id: str, prompt: str) -> str:
         for attempt in range(2):
