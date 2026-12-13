@@ -17,3 +17,6 @@ Claude Code와 Cursor는 [`.claude/rules/`](.claude/rules/)의 같은 문서를 
 | 검증 명령 선택, 테스트 작성 및 수정 | [Testing](.claude/rules/testing.md) |
 | 민감정보, 권한, 외부 입력과 서비스 | [Security](.claude/rules/security.md) |
 | 커밋, PR, 릴리스 변경 기록 | [Commit & PR](.claude/rules/commit-pr.md) |
+| 앱·패키지를 넘나드는 수정, 새 앱·패키지, 의존성 | [Monorepo](.claude/rules/monorepo.md) |
+| `apps/api` 코드·DB | [FastAPI](.claude/rules/fastapi.md) |
+| `packages/agent-core`, 에이전트 spec·도구, 웹의 이벤트 변환 | [Agent](.claude/rules/agent.md) |
