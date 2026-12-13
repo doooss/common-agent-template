@@ -11,9 +11,11 @@ description: >
 
 An AG-UI event reaches the screen through five layers. Change them in this order and keep each layer's contract. A part that is rendered but not normalised is lost on reload. A part that is streamed but not guarded can overwrite a finished answer.
 
+Paths below are relative to `apps/web/`. The browser only talks to this app's server: `/api/ag-ui` picks a backend (`AGENT_BACKEND`, `src/server/agent/config.ts`), and each backend writes AG-UI events through `AguiWriter` (`src/server/agent/events.ts`).
+
 ## 1. Model the part
 
-`src/types/chat.ts`: add a variant to `MessagePart` (or a field to `ChatToolCall`). Keep it plain JSON, because it is persisted to localStorage and synced across tabs.
+`src/types/chat.ts`: add a variant to `MessagePart` (or a field to `ChatToolCall`). Keep it plain JSON: browser-stored conversations persist it to localStorage and sync it across tabs, and server-stored ones receive it as JSON from `/api/sessions/<id>`.
 
 ## 2. Stream callback
 
@@ -35,7 +37,7 @@ An AG-UI event reaches the screen through five layers. Change them in this order
   - Change the message only through `updateAssistantMessage`. It bumps `updatedAt`, which `mergeByRecency` uses to merge storage and other tabs, and it leaves alone a reply that another tab has replaced.
   - Reuse `appendTextPart`, `appendThinkingPart` and `upsertToolPart` where they fit.
 - Add the callback name to the `touchLive` wrapper list below the `callbacks` object, so other tabs see that the stream is alive.
-- Extend `normalizeStoredPart`. Stored data from older versions and from other tabs is untrusted, so validate every field and return `null` for anything malformed rather than throwing.
+- Extend `normalizeStoredPart`. Stored data from older versions and from other tabs is untrusted, so validate every field and return `null` for anything malformed rather than throwing. Server transcripts go through the same function (`normalizeServerMessages`).
 - A part that can be left mid-stream, like a running tool call, gets its final state in `finalizeParts`. Every end path goes through `finalizeParts`: finish, stop, error, every save including pagehide, and load from storage or another tab. Logic placed only in `onFinish` or `onError` misses a tab closed mid-stream.
 
 ## 4. Render
@@ -47,21 +49,19 @@ An AG-UI event reaches the screen through five layers. Change them in this order
 - Shared state (`STATE_SNAPSHOT`, `STATE_DELTA`) reaches the store through `onStateChanged` in `agui-client.ts`, which already applies the JSON Patch deltas. Read the key you need from the whole state, as `planFromState` does for `plan` (`src/lib/agent-plan.ts`), and validate it there: the state comes from the agent.
 - `src/components/chat/chat-workspace.tsx`: add the part to `lastPartSignature`. It drives auto-scroll during streaming and reads `part.content` for every part that is not a tool.
 
-## 5. Demo endpoint
+## 5. Server backends
 
-`src/app/api/ag-ui/route.ts`: `buildScenario` only returns `DemoScenario` data, picked by keywords in the last user message. Events are emitted in `POST`'s `ReadableStream` `start`.
-
-- Add the data to `DemoScenario` and a scenario.
-- Emit the event in that sequence with `EventType` constants and the `send` helper.
-- Stop when `send` returns `false`, and pass `request.signal` to `sleep`, so a client abort ends the stream.
+- Demo (`src/server/agent/demo.ts`): `buildScenario` only returns `DemoScenario` data, picked by keywords in the last user message. Add the data and a scenario, emit the event in `demoBackend` through the `AguiWriter` (`out.event(...)` for raw events, or its helpers), and pass `run.signal` to `sleep` so a client abort ends the stream.
+- FastAPI (`src/server/agent/fastapi.ts`): if the event comes from `apps/api`, map it in `FastapiRunMapper`, and rebuild it from the stored events in `transcript.ts` so a reopened conversation shows it too. The API event contract and its rules are in [the Agent rules](../../rules/agent.md#웹-화면-연결).
+- Events the client must recognise by name (custom events, interrupt reasons) are declared once in `src/lib/agui-protocol.ts`, which both the server and the client import.
 
 ## Verify
 
 - `src/lib/agui-turn.test.ts`: mocked `HttpAgent` event sequences, including events after `RUN_FINISHED`. Add the new handler to its mock `Subscriber` type and to the `callbacks()` factory.
 - `src/stores/chat-store.test.ts`: the reducer, `normalizeStoredConversations` with malformed input, reload, and the `cross-tab sync` block.
-- `src/components/chat/message-item.test.tsx` and `src/app/api/ag-ui/route.test.ts`.
+- `src/components/chat/message-item.test.tsx`, `src/app/api/ag-ui/route.test.ts` (demo), and for the FastAPI mapping `src/server/agent/fastapi.test.ts` and `src/app/api/sessions/sessions.test.ts`.
 - Add a state with the new part to `src/gallery/states/message.ts` (or `tool-call.ts`). The gallery (`/gallery`) shows it, and `src/gallery/states.test.tsx` and the e2e gallery spec render it and fail on any console error.
-- Run `pnpm test`, `pnpm check-types` and `pnpm lint`.
-- Run `pnpm dev` and send a prompt that triggers the demo scenario. Reload during streaming and after it ends, and check a second tab.
+- Run `pnpm test`, `pnpm check-types` and `pnpm lint` in `apps/web`.
+- Run `AGENT_BACKEND=demo pnpm dev` in `apps/web` and send a prompt that triggers the demo scenario. Reload during streaming and after it ends, and check a second tab. For a FastAPI event, run `uv run poe dev` from the repository root and reopen the conversation after the answer ends.
   - While the first tab streams, a second tab shows only the generating indicator (`remoteLiveMessageIds`). The content arrives once the first tab saves on finish, error or pagehide.
 - Record what you ran in the PR Ship gate.

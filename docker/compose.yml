@@ -1,0 +1,41 @@
+# API + Web as separate containers. The browser only talks to web (http://localhost:8080);
+# web calls the API server-to-server on the compose network, so the API port is not published.
+#   AGENT_API_TOKEN=$(openssl rand -hex 32) ANTHROPIC_API_KEY=sk-ant-... \
+#     docker compose -f docker/compose.yml up --build
+# Or put the variables in docker/.env (git-ignored; compose reads it for `down` too).
+#   AGENT_API_TOKEN    shared secret → the API's API_TOKEN and web's AGENT_API_TOKEN (required)
+#   DOCS_PASSWORD      API /docs login (default change-me-local)
+#   AGENT_BACKEND      API agent backend: messages (default) | agent_sdk | managed
+# Fixed project name — otherwise it is the folder name (docker), shared with other repos' compose files.
+name: common-agent-template
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: docker/api.Dockerfile
+    environment:
+      APP_ENV: production
+      DOCS_PASSWORD: ${DOCS_PASSWORD:-change-me-local}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      API_TOKEN: ${AGENT_API_TOKEN:?set AGENT_API_TOKEN}
+      AGENT_BACKEND: ${AGENT_BACKEND:-messages}
+    volumes:
+      - api-data:/app/data
+
+  web:
+    build:
+      context: ..
+      dockerfile: docker/web.Dockerfile
+    ports:
+      # this machine only — the app has no login; put authentication in front before opening it up
+      - '127.0.0.1:8080:8080'
+    environment:
+      AGENT_BACKEND: fastapi
+      AGENT_API_URL: http://api:3000
+      AGENT_API_TOKEN: ${AGENT_API_TOKEN:?set AGENT_API_TOKEN}
+      AGENT_ALLOWED_HOSTS: localhost
+    depends_on:
+      - api
+
+volumes:
+  api-data:

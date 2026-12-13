@@ -6,6 +6,21 @@ CLAUDE.local.md
 !.env.example
 !.env.sample
 !.env.template
+
+# Python (apps/api · packages/*)
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+*.sqlite
+*.sqlite-journal
+
+# Web (apps/web)
 node_modules/
 .pnpm-store/
 .next/
@@ -15,7 +30,7 @@ next-env.d.ts
 *.tsbuildinfo
 
 # Playwright
-/test-results/
-/playwright-report/
-/blob-report/
-/playwright/.cache/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/

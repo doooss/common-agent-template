@@ -54,6 +54,10 @@ export function isDeployPath(path) {
       path,
     ) ||
     /^(apps|packages)\/[^/]+\/[^/]+\.config\.[cm]?[jt]s$/.test(path) ||
+    // 모노레포 안의 단독 pnpm 프로젝트(apps/web 등) — 자기 lockfile · 설치 설정
+    /^(apps|packages)\/[^/]+\/(pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc)$/.test(
+      path,
+    ) ||
     // 설치 · 런타임 버전 설정
     /^(\.npmrc|\.nvmrc|\.node-version)$/.test(path) ||
     // Python (uv · alembic)

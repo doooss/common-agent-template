@@ -1,0 +1,17 @@
+**/.venv
+**/node_modules
+apps/web/.next
+apps/web/test-results
+apps/web/playwright-report
+**/*.tsbuildinfo
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/*.sqlite
+**/.env*
+!**/.env.example
+.git
+.github
+docs
