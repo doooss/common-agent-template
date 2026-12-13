@@ -24,6 +24,7 @@ import {
   type WorkspaceView,
 } from '@/stores/workspace-view-store';
 import styles from '@/components/chat/conversation-layout.module.css';
+import { SERVER_AGUI_URL, useChatStore } from '@/stores/chat-store';
 
 const TEXT_PRESETS = [
   { id: 'compact', label: '촘촘하게', size: 12 },
@@ -186,6 +187,8 @@ export function AppearancePanel({ openerRef, onClose }: AppearancePanelProps) {
   const endpointInputId = useId();
   const endpointErrorId = useId();
 
+  // 서버 저장 대화(AGENT_BACKEND=fastapi)는 이 앱의 AG-UI 경로로만 보낸다 — 엔드포인트를 바꿀 수 없다
+  const serverStorage = useChatStore((state) => state.storage === 'server');
   const [endpointDraft, setEndpointDraft] = useState(view.aguiUrl);
   const [endpointError, setEndpointError] = useState('');
   const isBuiltinFont = BUILTIN_FONTS.some((f) => f.value === view.uiFont);
@@ -353,60 +356,71 @@ export function AppearancePanel({ openerRef, onClose }: AppearancePanelProps) {
             모든 설정은 이 브라우저에 로컬 저장되며 즉시 반영됩니다.
           </p>
 
-          <SectionCard
-            title="AG-UI 연결"
-            description="표준 AG-UI SSE 엔드포인트를 지정하거나 내장 데모를 사용합니다."
-            action={groupResetButton(
-              { aguiUrl: DEFAULT_AGUI_URL },
-              '기본값 복원',
-            )}
-          >
-            <div className="grid gap-1.5">
-              <label
-                htmlFor={endpointInputId}
-                className="text-body font-medium"
-              >
-                엔드포인트 URL
-              </label>
-              <div className="flex gap-1.5">
-                <Input
-                  id={endpointInputId}
-                  value={endpointDraft}
-                  aria-invalid={Boolean(endpointError) || undefined}
-                  aria-describedby={endpointError ? endpointErrorId : undefined}
-                  onChange={(event) => {
-                    setEndpointDraft(event.target.value);
-                    if (endpointError) setEndpointError('');
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      applyEndpoint();
-                    }
-                  }}
-                  placeholder={DEFAULT_AGUI_URL}
-                  className="font-mono"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={applyEndpoint}
-                >
-                  적용
-                </Button>
-              </div>
-              {endpointError && (
-                <p
-                  id={endpointErrorId}
-                  role="alert"
-                  className="text-status-danger text-meta"
-                >
-                  {endpointError}
-                </p>
+          {serverStorage ? (
+            <SectionCard
+              title="AG-UI 연결"
+              description="대화를 서버에 저장하는 설정입니다. 에이전트 요청은 이 앱의 서버 경로로 보냅니다."
+            >
+              <p className="text-body font-mono">{SERVER_AGUI_URL}</p>
+            </SectionCard>
+          ) : (
+            <SectionCard
+              title="AG-UI 연결"
+              description="표준 AG-UI SSE 엔드포인트를 지정하거나 내장 데모를 사용합니다."
+              action={groupResetButton(
+                { aguiUrl: DEFAULT_AGUI_URL },
+                '기본값 복원',
               )}
-            </div>
-          </SectionCard>
+            >
+              <div className="grid gap-1.5">
+                <label
+                  htmlFor={endpointInputId}
+                  className="text-body font-medium"
+                >
+                  엔드포인트 URL
+                </label>
+                <div className="flex gap-1.5">
+                  <Input
+                    id={endpointInputId}
+                    value={endpointDraft}
+                    aria-invalid={Boolean(endpointError) || undefined}
+                    aria-describedby={
+                      endpointError ? endpointErrorId : undefined
+                    }
+                    onChange={(event) => {
+                      setEndpointDraft(event.target.value);
+                      if (endpointError) setEndpointError('');
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        applyEndpoint();
+                      }
+                    }}
+                    placeholder={DEFAULT_AGUI_URL}
+                    className="font-mono"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={applyEndpoint}
+                  >
+                    적용
+                  </Button>
+                </div>
+                {endpointError && (
+                  <p
+                    id={endpointErrorId}
+                    role="alert"
+                    className="text-status-danger text-meta"
+                  >
+                    {endpointError}
+                  </p>
+                )}
+              </div>
+            </SectionCard>
+          )}
 
           <SectionCard
             title="인터페이스"

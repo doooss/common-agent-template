@@ -1,6 +1,8 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
+  // docker/web.Dockerfile 이 .next/standalone 의 server.js 로 실행한다
+  output: 'standalone',
   images: { unoptimized: true },
   async headers() {
     return [

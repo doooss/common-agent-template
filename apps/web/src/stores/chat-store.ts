@@ -1,16 +1,25 @@
 'use client';
 
 import { create } from 'zustand';
+import type { ResumeEntry } from '@ag-ui/core';
 import type {
   ChatMessage,
   ChatToolCall,
   Conversation,
   MessagePart,
+  PendingApproval,
   ToolCallStatus,
 } from '@/types/chat';
 import { startAguiTurn, type AguiStreamCallbacks } from '@/lib/agui-client';
 import { normalizePlan } from '@/lib/agent-plan';
-import { clearDraft, pruneDrafts } from '@/lib/composer-draft';
+import { APPROVAL_RESULT, type ApprovalAnswer } from '@/lib/agui-protocol';
+import {
+  clearDraft,
+  moveDraft,
+  NEW_CONVERSATION_DRAFT,
+  pruneDrafts,
+  saveDraft,
+} from '@/lib/composer-draft';
 import { getErrorMessage, randomId } from '@/lib/utils';
 import { useWorkspaceViewStore } from './workspace-view-store';
 
@@ -26,6 +35,168 @@ const LIVE_HEARTBEAT_MS = 5_000;
 const LIVE_TTL_MS = 75_000;
 // 저장 시점에 아직 스트리밍 중인 응답 — 탭이 닫히거나 죽은 뒤 다시 열면 이 표시로 잘린 응답임을 알린다
 const INTERRUPTED_ERROR = '응답 생성이 중단되었습니다.';
+
+/**
+ * 대화를 어디에 두는가 — 웹 서버 설정(AGENT_BACKEND)이 정한다(connect → GET /api/sessions).
+ * server: apps/api 세션(AGENT_BACKEND=fastapi). local: 이 브라우저의 localStorage(그 밖의 백엔드, 기본값).
+ */
+export type StorageMode = 'local' | 'server';
+// 서버 저장 대화는 이 앱의 AG-UI 경로로만 보낸다 — 세션을 만든 서버가 run 도 받아야 한다
+export const SERVER_AGUI_URL = '/api/ag-ui';
+const SESSIONS_URL = '/api/sessions';
+// 서버에 아직 만들지 못한 새 대화의 임시 id
+const PENDING_ID_PREFIX = 'pending-';
+// 창으로 돌아올 때 목록을 다시 받는 최소 간격
+const REFRESH_MIN_INTERVAL_MS = 5_000;
+
+interface SessionSummary {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+interface SessionsResponse {
+  ok: boolean;
+  status: number;
+  body: Record<string, unknown>;
+}
+
+async function sessionsRequest(
+  path: string,
+  init: { method?: string; body?: unknown } = {},
+): Promise<SessionsResponse> {
+  try {
+    const response = await fetch(path, {
+      method: init.method ?? 'GET',
+      headers: {
+        accept: 'application/json',
+        ...(init.body === undefined
+          ? {}
+          : { 'content-type': 'application/json' }),
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      cache: 'no-store',
+    });
+    const body: unknown = await response.json().catch(() => ({}));
+    return {
+      ok: response.ok,
+      status: response.status,
+      body: isRecord(body) ? body : {},
+    };
+  } catch {
+    return { ok: false, status: 0, body: {} };
+  }
+}
+
+function responseError(result: SessionsResponse, fallback: string): string {
+  if (result.status === 0) return '웹 서버에 연결하지 못했습니다.';
+  return typeof result.body.error === 'string' && result.body.error
+    ? result.body.error
+    : fallback;
+}
+
+function parseSummary(raw: unknown): SessionSummary | null {
+  if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id) return null;
+  return {
+    id: raw.id,
+    title: typeof raw.title === 'string' && raw.title ? raw.title : '새 대화',
+    createdAt: normalizeStamp(raw.createdAt),
+    updatedAt: normalizeStamp(raw.updatedAt),
+  };
+}
+
+function parseSummaries(raw: unknown): SessionSummary[] {
+  return Array.isArray(raw)
+    ? raw
+        .map(parseSummary)
+        .filter((entry): entry is SessionSummary => entry !== null)
+    : [];
+}
+
+/** 서버가 보낸 메시지 — 저장된 대화와 같은 규칙으로 다듬고 승인 대기를 살린다 */
+function normalizeServerMessages(raw: unknown): ChatMessage[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    const message = normalizeStoredMessage(item);
+    if (!message) return [];
+    const approvals =
+      isRecord(item) && Array.isArray(item.approvals)
+        ? item.approvals.filter(
+            (entry): entry is PendingApproval =>
+              isRecord(entry) &&
+              typeof entry.id === 'string' &&
+              typeof entry.tool === 'string',
+          )
+        : [];
+    if (approvals.length === 0) return [message];
+    const waiting = new Set(approvals.map((approval) => approval.id));
+    return [
+      {
+        ...message,
+        approvals,
+        parts: markPending(message.parts, waiting),
+      },
+    ];
+  });
+}
+
+/** 승인을 기다리는 도구 호출을 pending 으로 */
+function markPending(
+  parts: MessagePart[],
+  ids: ReadonlySet<string>,
+): MessagePart[] {
+  return parts.map((part) =>
+    part.type === 'tool' && ids.has(part.toolCall.id)
+      ? { ...part, toolCall: { ...part.toolCall, status: 'pending' } }
+      : part,
+  );
+}
+
+/** 답한 승인 — 기다리던 도구 카드에 답을 적는다(실행 결과는 다음 응답에 온다) */
+function settleApprovals(
+  message: ChatMessage,
+  answers: Record<string, boolean>,
+): ChatMessage {
+  const ids = new Set((message.approvals ?? []).map((approval) => approval.id));
+  return {
+    ...message,
+    approvals: undefined,
+    parts: message.parts.map((part) => {
+      if (part.type !== 'tool' || !ids.has(part.toolCall.id)) return part;
+      const approved = answers[part.toolCall.id] === true;
+      return {
+        ...part,
+        toolCall: {
+          ...part.toolCall,
+          status: approved ? 'completed' : 'error',
+          result:
+            part.toolCall.result ??
+            (approved ? APPROVAL_RESULT.approved : APPROVAL_RESULT.denied),
+        },
+      };
+    }),
+  };
+}
+
+function removeTrailingText(message: ChatMessage, text: string): ChatMessage {
+  const last = message.parts.at(-1);
+  if (last?.type !== 'text' || !last.content.endsWith(text)) return message;
+  const remaining = last.content.slice(0, -text.length);
+  return {
+    ...message,
+    content: message.content.endsWith(text)
+      ? message.content.slice(0, -text.length)
+      : message.content,
+    parts: remaining
+      ? [...message.parts.slice(0, -1), { ...last, content: remaining }]
+      : message.parts.slice(0, -1),
+  };
+}
 
 function readTombstones(): string[] {
   try {
@@ -161,15 +332,18 @@ function nowIso(after?: string): string {
 function deriveTitle(text: string): string {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (!clean) return '새 대화';
-  return clean.length > 48 ? `${clean.slice(0, 48)}…` : clean;
+  // 코드 포인트로 자른다 — UTF-16 으로 자르면 이모지가 반쪽(외톨이 surrogate)이 되어 서버가 제목을 거부한다
+  const chars = Array.from(clean);
+  return chars.length > 48 ? `${chars.slice(0, 48).join('')}…` : clean;
 }
 
 function finalizeParts(
   parts: MessagePart[],
   abortedOrError: boolean,
+  waiting: ReadonlySet<string> = new Set(),
 ): MessagePart[] {
   return parts.map((part) => {
-    if (part.type !== 'tool') return part;
+    if (part.type !== 'tool' || waiting.has(part.toolCall.id)) return part;
     if (
       part.toolCall.status === 'running' ||
       part.toolCall.status === 'pending'
@@ -409,6 +583,25 @@ interface ChatState {
   activeConversationId: string | null;
   hydrated: boolean;
   isStreaming: boolean;
+  storage: StorageMode;
+  /** 화면 위에 띄울 알림 — 서버 대화 목록 · 저장 요청 실패 */
+  notice: string | null;
+  /** 서버에서 메시지를 받는 중인 대화 */
+  loadingConversationId: string | null;
+  /**
+   * 화면이 처음 뜰 때 — 서버가 알려 준 저장 위치(src/app/page.tsx)에 맞게 불러온다.
+   * 위치를 모르면 GET /api/sessions 로 묻는다.
+   */
+  connect: (storage?: StorageMode) => void;
+  /** 서버 저장: 대화 목록을 다시 받는다 */
+  refreshConversations: () => void;
+  /** 서버 저장: 승인 요청에 답하고 이어서 응답을 받는다 */
+  answerApprovals: (
+    messageId: string,
+    answers: Record<string, boolean>,
+  ) => void;
+  dismissNotice: () => void;
+  /** 브라우저 저장 대화를 불러온다 */
   hydrate: () => void;
   startNewChat: () => void;
   selectConversation: (id: string) => void;
@@ -422,12 +615,26 @@ interface ChatState {
 }
 
 export const useChatStore = create<ChatState>((set, get) => {
+  // 서버 저장 대화는 apps/api 가 저장한다 — localStorage 에는 쓰지 않는다
+  const persist = (conversations: Conversation[], deletedId?: string) => {
+    if (get().storage !== 'server')
+      persistConversations(conversations, deletedId);
+  };
+
   const runStreamForConversation = (
     conversationId: string,
     historyMessages: ChatMessage[],
     assistantMessageId: string,
+    options: { resume?: ResumeEntry[] } = {},
   ) => {
-    const aguiUrl = useWorkspaceViewStore.getState().aguiUrl;
+    const server = get().storage === 'server';
+    const aguiUrl = server
+      ? SERVER_AGUI_URL
+      : useWorkspaceViewStore.getState().aguiUrl;
+    // 다른 탭 알림(localStorage)은 브라우저 저장 대화만 — 서버 저장 대화는 탭마다 서버에서 다시 받는다
+    const announce = (at: number | null) => {
+      if (!server) writeLive(assistantMessageId, at);
+    };
     const run: ActiveRun = {
       conversationId,
       assistantMessageId,
@@ -436,17 +643,17 @@ export const useChatStore = create<ChatState>((set, get) => {
     activeRun = run;
     let settled = false;
     // 다른 탭에 "생성 중" 알림 — 실행이 바뀌거나 끝나면 스스로 멈춘다
-    writeLive(assistantMessageId, Date.now());
+    announce(Date.now());
     const heartbeat = setInterval(() => {
       if (settled || activeRun !== run) {
         clearInterval(heartbeat);
         return;
       }
-      writeLive(assistantMessageId, Date.now());
+      announce(Date.now());
     }, LIVE_HEARTBEAT_MS);
     const withdrawLive = () => {
       clearInterval(heartbeat);
-      writeLive(assistantMessageId, null);
+      announce(null);
     };
     // 스트림 이벤트로도 알림 갱신 — 숨겨진 탭에서 타이머가 늦어져도 받는 동안은 살아 있게
     let lastTouch = Date.now();
@@ -455,7 +662,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       if (settled || activeRun !== run || now - lastTouch < LIVE_HEARTBEAT_MS)
         return;
       lastTouch = now;
-      writeLive(assistantMessageId, now);
+      announce(now);
     };
 
     const callbacks: AguiStreamCallbacks = {
@@ -575,6 +782,31 @@ export const useChatStore = create<ChatState>((set, get) => {
           ),
         }));
       },
+      onTextRetract: (text) => {
+        set((state) => ({
+          conversations: updateAssistantMessage(
+            state.conversations,
+            conversationId,
+            assistantMessageId,
+            (msg) => removeTrailingText(msg, text),
+          ),
+        }));
+      },
+      onApprovals: (approvals) => {
+        const waiting = new Set(approvals.map((approval) => approval.id));
+        set((state) => ({
+          conversations: updateAssistantMessage(
+            state.conversations,
+            conversationId,
+            assistantMessageId,
+            (msg) => ({
+              ...msg,
+              approvals,
+              parts: markPending(msg.parts, waiting),
+            }),
+          ),
+        }));
+      },
       onFinish: (reason) => {
         settled = true;
         const isCurrent = activeRun === run;
@@ -589,14 +821,18 @@ export const useChatStore = create<ChatState>((set, get) => {
             (msg) => ({
               ...msg,
               isStreaming: false,
-              parts: finalizeParts(msg.parts, reason === 'aborted'),
+              parts: finalizeParts(
+                msg.parts,
+                reason === 'aborted',
+                new Set((msg.approvals ?? []).map((approval) => approval.id)),
+              ),
               // 중단 표시 — 잘린 응답(특히 OpenUI)을 완성본처럼 보이지 않게 하고, 빈 응답에도 액션 행을 띄운다
               ...(reason === 'aborted' && !msg.error
                 ? { error: '응답 생성을 중단했습니다.' }
                 : {}),
             }),
           );
-          persistConversations(conversations);
+          persist(conversations);
           return {
             conversations,
             ...(isCurrent ? { isStreaming: false } : {}),
@@ -604,6 +840,8 @@ export const useChatStore = create<ChatState>((set, get) => {
         });
         // 최종 내용을 저장한 뒤 알림을 거둔다 — 반대 순서면 다른 탭이 잠깐 저장된 중단 표시를 보여 준다
         withdrawLive();
+        // 서버가 바꾼 대화 시각 · 순서를 받는다 — 이 탭의 변경이므로 다시 불러오지 않는다
+        if (server) refreshList(conversationId);
       },
       onError: (rawErrorMessage, cause) => {
         settled = true;
@@ -627,13 +865,15 @@ export const useChatStore = create<ChatState>((set, get) => {
               parts: finalizeParts(msg.parts, true),
             }),
           );
-          persistConversations(conversations);
+          persist(conversations);
           return {
             conversations,
             ...(isCurrent ? { isStreaming: false } : {}),
           };
         });
         withdrawLive();
+        // 실패는 다른 탭의 변경(승인 · 실행 충돌) 탓일 수 있다 — 서버에서 바뀌었으면 다시 불러온다
+        if (server) refreshList();
       },
     };
     for (const key of [
@@ -644,6 +884,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       'onToolCallEnd',
       'onToolCallResult',
       'onPlan',
+      'onTextRetract',
     ] as const) {
       const handler = callbacks[key] as (...args: unknown[]) => void;
       (callbacks[key] as (...args: unknown[]) => void) = (...args) => {
@@ -659,6 +900,9 @@ export const useChatStore = create<ChatState>((set, get) => {
         threadId: conversationId,
         messages: historyMessages,
         callbacks,
+        resume: options.resume,
+        // 서버 저장 대화는 apps/api 가 이력을 가진다 — 이번 메시지만
+        history: server ? 'latest' : 'full',
       });
     } catch (error) {
       // 시작 자체가 throw 하면 콜백이 오지 않는다 — activeRun 이 남아 스트리밍 상태가 굳지 않게 실패로 마감
@@ -832,12 +1076,378 @@ export const useChatStore = create<ChatState>((set, get) => {
     });
   };
 
+  // ─── 서버 저장(apps/api 세션) ───
+
+  let connecting = false;
+  let connected = false;
+  // 저장 위치를 묻는 사이 보낸 메시지 — 위치를 알면 보낸다
+  let queuedSend: string | null = null;
+  let lastRefresh = 0;
+  let listeningForFocus = false;
+  const loading = new Set<string>();
+  // 목록 요청 순번 — 늦게 온 옛 목록이 새 목록을 덮지 않게
+  let listRequests = 0;
+  let appliedList = 0;
+  // 대화별 로컬 변경 순번 — 불러오는 사이 이 탭이 바꾼 대화는 받은 내용으로 덮지 않는다
+  const edits = new Map<string, number>();
+  const bumpEdit = (id: string) => edits.set(id, (edits.get(id) ?? 0) + 1);
+  // 불러오는 중인 대화에 보낸 메시지 — 다 불러온 뒤 보낸다
+  const waitingSends = new Map<string, string>();
+  // 불러오지 못한 대화 — 이력 없이도 보낼 수 있다(서버가 이력을 가진다)
+  const loadFailed = new Set<string>();
+
+  /**
+   * 서버 목록을 반영한다. 메시지를 받아 둔 대화 중 서버에서 바뀐 것은 다시 받을 대상으로 돌려준다.
+   * adoptId: 이 탭이 방금 바꾼 대화 — 서버 시각만 받고 다시 받지 않는다.
+   */
+  const mergeSummaries = (
+    summaries: SessionSummary[],
+    adoptId?: string,
+  ): string[] => {
+    const stale: string[] = [];
+    set((state) => {
+      const byId = new Map(state.conversations.map((c) => [c.id, c]));
+      const listed = new Set(summaries.map((summary) => summary.id));
+      const liveId = activeRun?.conversationId;
+      // 아직 서버에 없는 새 대화 · 응답 중인 대화는 목록에 없어도 둔다
+      const kept = state.conversations.filter(
+        (c) =>
+          !listed.has(c.id) &&
+          (c.id.startsWith(PENDING_ID_PREFIX) || c.id === liveId),
+      );
+      const conversations = [
+        ...kept,
+        ...summaries.map((summary): Conversation => {
+          const existing = byId.get(summary.id);
+          if (!existing)
+            return { ...summary, messages: [], historyLoaded: false };
+          const changed =
+            existing.historyLoaded === true &&
+            existing.updatedAt !== summary.updatedAt &&
+            summary.id !== adoptId &&
+            summary.id !== liveId;
+          if (changed) stale.push(summary.id);
+          return {
+            ...existing,
+            ...summary,
+            historyLoaded: changed ? false : existing.historyLoaded,
+          };
+        }),
+      ];
+      const activeConversationId =
+        state.activeConversationId !== null &&
+        conversations.some((c) => c.id === state.activeConversationId)
+          ? state.activeConversationId
+          : null;
+      return { conversations, activeConversationId };
+    });
+    return stale;
+  };
+
+  // 불러오는 동안 보낸 메시지 — 그 대화를 아직 보고 있으면 보내고, 떠났으면 초안으로 남긴다
+  const flushWaitingSend = (id: string) => {
+    const content = waitingSends.get(id);
+    if (content === undefined) return;
+    waitingSends.delete(id);
+    if (get().activeConversationId === id && !activeRun)
+      get().sendMessage(content);
+    else saveDraft(id, content);
+  };
+
+  const loadConversation = (id: string) => {
+    if (loading.has(id) || id.startsWith(PENDING_ID_PREFIX)) return;
+    loading.add(id);
+    const editAtStart = edits.get(id) ?? 0;
+    set({ loadingConversationId: id });
+    void sessionsRequest(`${SESSIONS_URL}/${encodeURIComponent(id)}`).then(
+      (result) => {
+        loading.delete(id);
+        set((state) =>
+          state.loadingConversationId === id
+            ? { loadingConversationId: null }
+            : {},
+        );
+        // 이 탭이 그 대화를 바꿨다(응답을 받는 중이거나 받았다) — 화면 쪽이 더 새롭다
+        if (
+          activeRun?.conversationId === id ||
+          (edits.get(id) ?? 0) !== editAtStart
+        )
+          return;
+        if (result.status === 404) {
+          // 사라진 대화에 보내려던 메시지는 새 대화 입력창에 남긴다
+          const unsent = waitingSends.get(id);
+          waitingSends.delete(id);
+          if (unsent !== undefined) saveDraft(NEW_CONVERSATION_DRAFT, unsent);
+          set((state) => ({
+            conversations: state.conversations.filter((c) => c.id !== id),
+            activeConversationId:
+              state.activeConversationId === id
+                ? null
+                : state.activeConversationId,
+            notice: responseError(result, '대화를 찾을 수 없습니다.'),
+          }));
+          return;
+        }
+        if (!result.ok) {
+          loadFailed.add(id);
+          set({ notice: responseError(result, '대화를 불러오지 못했습니다.') });
+          flushWaitingSend(id);
+          return;
+        }
+        loadFailed.delete(id);
+        const summary = parseSummary(result.body.session);
+        const messages = normalizeServerMessages(result.body.messages);
+        set((state) => ({
+          conversations: state.conversations.map((c) =>
+            c.id === id
+              ? { ...c, ...(summary ?? {}), messages, historyLoaded: true }
+              : c,
+          ),
+        }));
+        flushWaitingSend(id);
+      },
+    );
+  };
+
+  const loadIfNeeded = (id: string | null) => {
+    if (get().storage !== 'server' || id === null) return;
+    const conv = get().conversations.find((c) => c.id === id);
+    if (conv && !conv.historyLoaded && !conv.creating) loadConversation(id);
+  };
+
+  const refreshList = (adoptId?: string) => {
+    if (get().storage !== 'server') return;
+    lastRefresh = Date.now();
+    const request = ++listRequests;
+    void sessionsRequest(SESSIONS_URL).then((result) => {
+      if (request < appliedList) return;
+      appliedList = request;
+      if (!result.ok) {
+        set({
+          notice: responseError(result, '대화 목록을 불러오지 못했습니다.'),
+        });
+        return;
+      }
+      const stale = mergeSummaries(
+        parseSummaries(result.body.sessions),
+        adoptId,
+      );
+      const active = get().activeConversationId;
+      if (active && stale.includes(active)) loadConversation(active);
+    });
+  };
+
+  // 다른 탭 · 다른 기기의 변경은 창으로 돌아올 때 받는다
+  const listenForFocus = () => {
+    if (listeningForFocus || typeof window === 'undefined') return;
+    listeningForFocus = true;
+    const onReturn = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastRefresh < REFRESH_MIN_INTERVAL_MS) return;
+      refreshList();
+    };
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('focus', onReturn);
+  };
+
+  const sendToServer = (
+    content: string,
+    userMessage: ChatMessage,
+    assistantMessage: ChatMessage,
+  ) => {
+    const state = get();
+    const existing = state.activeConversationId
+      ? state.conversations.find((c) => c.id === state.activeConversationId)
+      : undefined;
+    const others = state.conversations.filter((c) => c.id !== existing?.id);
+    // 새 메시지는 기다리던 승인을 거부로 답한다(apps/api: 답하지 않은 호출은 거절)
+    const previous = (existing?.messages ?? []).map((m) =>
+      m.approvals ? settleApprovals(m, {}) : m,
+    );
+
+    if (existing && !existing.id.startsWith(PENDING_ID_PREFIX)) {
+      // 이력을 불러오는 중 — 받은 이력이 이 메시지를 덮거나 이 메시지가 이력을 가리지 않게 다 받은 뒤 보낸다
+      if (!existing.historyLoaded && !loadFailed.has(existing.id)) {
+        waitingSends.set(existing.id, content);
+        loadIfNeeded(existing.id);
+        return;
+      }
+      bumpEdit(existing.id);
+      set({
+        conversations: [
+          {
+            ...existing,
+            messages: [...previous, userMessage, assistantMessage],
+          },
+          ...others,
+        ],
+        activeConversationId: existing.id,
+        isStreaming: true,
+      });
+      runStreamForConversation(existing.id, [userMessage], assistantMessage.id);
+      return;
+    }
+
+    // 새 대화 — 서버에 세션을 만든 뒤 보낸다. 만드는 동안은 임시 id 로 보인다
+    const tempId = existing?.id ?? `${PENDING_ID_PREFIX}${randomId()}`;
+    const title = existing?.title ?? deriveTitle(content);
+    set({
+      conversations: [
+        {
+          id: tempId,
+          title,
+          createdAt: existing?.createdAt ?? clockIso(),
+          updatedAt: nowIso(existing?.updatedAt),
+          messages: [...previous, userMessage, assistantMessage],
+          historyLoaded: true,
+          creating: true,
+        },
+        ...others,
+      ],
+      activeConversationId: tempId,
+      isStreaming: true,
+    });
+
+    let cancelled = false;
+    const finishCreating = (error: string) => {
+      set((current) => ({
+        conversations: updateAssistantMessage(
+          current.conversations,
+          tempId,
+          assistantMessage.id,
+          (msg) => ({ ...msg, isStreaming: false, error }),
+        ).map((c) => (c.id === tempId ? { ...c, creating: false } : c)),
+      }));
+    };
+    const creating: ActiveRun = {
+      conversationId: tempId,
+      assistantMessageId: assistantMessage.id,
+      abort: () => {
+        if (cancelled) return;
+        cancelled = true;
+        if (activeRun === creating) {
+          activeRun = null;
+          set({ isStreaming: false });
+        }
+        finishCreating('응답 생성을 중단했습니다.');
+      },
+    };
+    activeRun = creating;
+
+    void sessionsRequest(SESSIONS_URL, {
+      method: 'POST',
+      body: { title },
+    }).then((result) => {
+      const summary = result.ok ? parseSummary(result.body.session) : null;
+      if (!summary) {
+        if (cancelled) return;
+        cancelled = true;
+        if (activeRun === creating) {
+          activeRun = null;
+          set({ isStreaming: false });
+        }
+        finishCreating(responseError(result, '새 대화를 만들지 못했습니다.'));
+        return;
+      }
+      // 만드는 사이 지운 대화 — 서버에 남기지 않는다
+      if (!get().conversations.some((c) => c.id === tempId)) {
+        void sessionsRequest(
+          `${SESSIONS_URL}/${encodeURIComponent(summary.id)}`,
+          { method: 'DELETE' },
+        );
+        return;
+      }
+      moveDraft(tempId, summary.id);
+      set((current) => ({
+        conversations: current.conversations.map((c) =>
+          c.id === tempId
+            ? {
+                ...c,
+                id: summary.id,
+                createdAt: summary.createdAt,
+                updatedAt: summary.updatedAt,
+                creating: false,
+              }
+            : c,
+        ),
+        activeConversationId:
+          current.activeConversationId === tempId
+            ? summary.id
+            : current.activeConversationId,
+      }));
+      if (cancelled || activeRun !== creating) return;
+      runStreamForConversation(summary.id, [userMessage], assistantMessage.id);
+    });
+  };
+
   return {
     conversations: [],
     activeConversationId: null,
     hydrated: false,
     isStreaming: false,
+    storage: 'local',
+    notice: null,
+    loadingConversationId: null,
     remoteLiveMessageIds: [],
+
+    connect(storage) {
+      if (connected) {
+        refreshList();
+        return;
+      }
+      // 브라우저 저장 — 바로 불러온다
+      if (storage === 'local') {
+        connected = true;
+        get().hydrate();
+        return;
+      }
+      // 서버 저장 — 목록이 오기 전에도 새 대화는 보낼 수 있다
+      if (storage === 'server') set({ storage: 'server', hydrated: true });
+      if (connecting) return;
+      connecting = true;
+      void sessionsRequest(SESSIONS_URL).then((result) => {
+        connecting = false;
+        const queued = queuedSend;
+        queuedSend = null;
+        if (result.body.storage === 'local') {
+          connected = true;
+          set({ storage: 'local', notice: null });
+          get().hydrate();
+        } else if (result.body.storage === 'server') {
+          connected = result.ok;
+          set({
+            storage: 'server',
+            hydrated: true,
+            notice: result.ok
+              ? null
+              : responseError(result, '대화 목록을 불러오지 못했습니다.'),
+          });
+          lastRefresh = Date.now();
+          listenForFocus();
+          if (result.ok) {
+            mergeSummaries(parseSummaries(result.body.sessions));
+            const first = get().conversations[0];
+            if (!queued && first && get().activeConversationId === null)
+              get().selectConversation(first.id);
+          }
+        } else {
+          set({
+            notice: responseError(result, '대화 저장소를 확인하지 못했습니다.'),
+          });
+          return;
+        }
+        if (queued) get().sendMessage(queued);
+      });
+    },
+
+    refreshConversations() {
+      if (get().storage === 'server' && connected) refreshList();
+      else get().connect();
+    },
+
+    dismissNotice() {
+      set({ notice: null });
+    },
 
     hydrate() {
       if (get().hydrated) return;
@@ -852,6 +1462,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         conversations: stored,
         activeConversationId: stored[0]?.id ?? null,
         hydrated: true,
+        storage: 'local',
       });
       listenToOtherTabs();
       refreshRemoteLive();
@@ -871,11 +1482,57 @@ export const useChatStore = create<ChatState>((set, get) => {
         activeRun.abort();
       }
       set({ activeConversationId: id, isStreaming: false });
+      loadIfNeeded(id);
     },
 
     renameConversation(id, title) {
       const trimmed = title.trim();
       if (!trimmed) return;
+      if (get().storage === 'server') {
+        const target = get().conversations.find((conv) => conv.id === id);
+        if (!target || target.title === trimmed) return;
+        const previous = target.title;
+        set((state) => ({
+          conversations: state.conversations.map((conv) =>
+            conv.id === id ? { ...conv, title: trimmed } : conv,
+          ),
+        }));
+        // 만드는 중인 대화는 서버 id 가 아직 없다 — 화면 제목만
+        if (id.startsWith(PENDING_ID_PREFIX)) return;
+        void sessionsRequest(`${SESSIONS_URL}/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: { title: trimmed },
+        }).then((result) => {
+          const summary = result.ok ? parseSummary(result.body.session) : null;
+          if (summary) {
+            // 서버는 이름을 바꾼 대화를 맨 앞에 둔다(updated_at) — 이 탭도 같게
+            set((state) => {
+              const conv = state.conversations.find((c) => c.id === id);
+              if (!conv) return {};
+              return {
+                conversations: [
+                  {
+                    ...conv,
+                    title: summary.title,
+                    updatedAt: summary.updatedAt,
+                  },
+                  ...state.conversations.filter((c) => c.id !== id),
+                ],
+              };
+            });
+            return;
+          }
+          set((state) => ({
+            conversations: state.conversations.map((conv) =>
+              conv.id === id && conv.title === trimmed
+                ? { ...conv, title: previous }
+                : conv,
+            ),
+            notice: responseError(result, '대화 이름을 바꾸지 못했습니다.'),
+          }));
+        });
+        return;
+      }
       set((state) => {
         const target = state.conversations.find((conv) => conv.id === id);
         if (!target) return {};
@@ -884,7 +1541,7 @@ export const useChatStore = create<ChatState>((set, get) => {
           { ...target, title: trimmed, updatedAt: nowIso(target.updatedAt) },
           ...state.conversations.filter((conv) => conv.id !== id),
         ];
-        persistConversations(conversations);
+        persist(conversations);
         return { conversations };
       });
     },
@@ -894,7 +1551,10 @@ export const useChatStore = create<ChatState>((set, get) => {
       if (deletingActiveRun) {
         activeRun?.abort();
       }
-      recordTombstone(id);
+      const server = get().storage === 'server';
+      const index = get().conversations.findIndex((conv) => conv.id === id);
+      const removed = get().conversations[index];
+      if (!server) recordTombstone(id);
       clearDraft(id);
       set((state) => {
         const conversations = state.conversations.filter(
@@ -904,12 +1564,37 @@ export const useChatStore = create<ChatState>((set, get) => {
           state.activeConversationId === id
             ? (conversations[0]?.id ?? null)
             : state.activeConversationId;
-        persistConversations(conversations, id);
+        persist(conversations, id);
         return {
           conversations,
           activeConversationId,
           isStreaming: Boolean(activeRun),
         };
+      });
+      if (!server) return;
+      loadIfNeeded(get().activeConversationId);
+      if (!removed || id.startsWith(PENDING_ID_PREFIX)) return;
+      void sessionsRequest(`${SESSIONS_URL}/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      }).then((result) => {
+        // 이미 없으면 지운 것과 같다
+        if (result.ok || result.status === 404) return;
+        set((state) => {
+          if (state.conversations.some((conv) => conv.id === id))
+            return {
+              notice: responseError(result, '대화를 지우지 못했습니다.'),
+            };
+          const conversations = [...state.conversations];
+          conversations.splice(
+            Math.min(index, conversations.length),
+            0,
+            removed,
+          );
+          return {
+            conversations,
+            notice: responseError(result, '대화를 지우지 못했습니다.'),
+          };
+        });
       });
     },
 
@@ -922,6 +1607,11 @@ export const useChatStore = create<ChatState>((set, get) => {
     sendMessage(rawContent) {
       const content = rawContent.trim();
       if (!content) return;
+      // 저장 위치를 묻는 중 — 알면 보낸다(서버가 위치를 알려 준 화면에서는 생기지 않는다)
+      if (connecting && get().storage !== 'server') {
+        queuedSend = content;
+        return;
+      }
       if (activeRun) {
         activeRun.abort();
       }
@@ -943,6 +1633,11 @@ export const useChatStore = create<ChatState>((set, get) => {
         createdAt: timestamp,
         isStreaming: true,
       };
+
+      if (get().storage === 'server') {
+        sendToServer(content, userMessage, assistantMessage);
+        return;
+      }
 
       const state = get();
       const existing = state.activeConversationId
@@ -984,7 +1679,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         activeConversationId: conversationId,
         isStreaming: true,
       });
-      persistConversations(nextConversations);
+      persist(nextConversations);
 
       runStreamForConversation(
         conversationId,
@@ -993,8 +1688,53 @@ export const useChatStore = create<ChatState>((set, get) => {
       );
     },
 
+    answerApprovals(messageId, answers) {
+      const state = get();
+      if (state.storage !== 'server' || state.isStreaming || activeRun) return;
+      const conv = state.conversations.find(
+        (c) => c.id === state.activeConversationId,
+      );
+      const target = conv?.messages.find((m) => m.id === messageId);
+      if (!conv || !target?.approvals?.length) return;
+
+      const resume: ResumeEntry[] = target.approvals.map((approval) => ({
+        interruptId: approval.id,
+        status: 'resolved',
+        payload: {
+          approved: answers[approval.id] === true,
+        } satisfies ApprovalAnswer,
+      }));
+      const assistantMessage: ChatMessage = {
+        id: randomId(),
+        role: 'assistant',
+        content: '',
+        parts: [],
+        createdAt: clockIso(),
+        isStreaming: true,
+      };
+      bumpEdit(conv.id);
+      set({
+        conversations: [
+          {
+            ...conv,
+            messages: [
+              ...conv.messages.map((m) =>
+                m.id === messageId ? settleApprovals(m, answers) : m,
+              ),
+              assistantMessage,
+            ],
+          },
+          ...state.conversations.filter((c) => c.id !== conv.id),
+        ],
+        isStreaming: true,
+      });
+      runStreamForConversation(conv.id, [], assistantMessage.id, { resume });
+    },
+
     regenerateLastResponse() {
       const state = get();
+      // 서버 저장 대화는 apps/api 가 이력을 가진다 — 지난 응답을 되돌릴 수 없다
+      if (state.storage === 'server') return;
       if (!state.activeConversationId || state.isStreaming || activeRun) return;
       const conv = state.conversations.find(
         (c) => c.id === state.activeConversationId,
@@ -1029,7 +1769,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       ];
 
       set({ conversations: updatedConversations, isStreaming: true });
-      persistConversations(updatedConversations);
+      persist(updatedConversations);
       runStreamForConversation(conv.id, historyForRequest, assistantMessageId);
     },
   };

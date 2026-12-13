@@ -1,20 +1,20 @@
 {
-  "name": "common-agent-template",
+  "name": "web",
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --hostname 127.0.0.1 -p 3000",
+    "dev": "next dev --hostname 127.0.0.1 -p 5173",
     "build": "next build",
-    "start": "next start --hostname 127.0.0.1 -p 3000",
+    "start": "next start --hostname 127.0.0.1 -p 5173",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "check-types": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "playwright test",
+    "e2e": "playwright test && playwright test -c playwright.server.config.ts",
     "e2e:live": "playwright test -c playwright.live.config.ts",
-    "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format": "prettier --config .prettierrc.mjs --no-error-on-unmatched-pattern --write . ../../.github ../../docs ../../docker",
+    "format:check": "prettier --config .prettierrc.mjs --no-error-on-unmatched-pattern --check . ../../.github ../../docs ../../docker"
   },
   "dependencies": {
     "@ag-ui/client": "^1.0.5",

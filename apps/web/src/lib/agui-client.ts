@@ -1,6 +1,8 @@
 import { HttpAgent, type Message as AGUIMessage } from '@ag-ui/client';
-import type { ChatMessage, PlanStep } from '@/types/chat';
+import type { ResumeEntry } from '@ag-ui/core';
+import type { ChatMessage, PendingApproval, PlanStep } from '@/types/chat';
 import { planFromState } from './agent-plan';
+import { TEXT_RETRACT_EVENT, approvalFromInterrupt } from './agui-protocol';
 import { isValidAguiUrl } from '@/stores/workspace-view-store';
 import { getErrorMessage, randomId } from './utils';
 
@@ -17,6 +19,10 @@ export interface AguiStreamCallbacks {
   onToolCallResult: (id: string, result: string) => void;
   /** 공유 상태(STATE_SNAPSHOT · STATE_DELTA 적용 뒤)의 plan — 상태에 plan 배열이 있을 때만 */
   onPlan: (plan: PlanStep[]) => void;
+  /** 응답 끝의 이 텍스트를 지운다 — 서버가 다시 시도한 턴(src/lib/agui-protocol.ts) */
+  onTextRetract: (text: string) => void;
+  /** run 이 승인을 기다리며 멈췄다 — 곧이어 onFinish('completed') 가 온다 */
+  onApprovals: (approvals: PendingApproval[]) => void;
   onFinish: (reason: 'completed' | 'aborted') => void;
   /**
    * cause — `run`: 에이전트가 보낸 RUN_ERROR, `transport`: 요청 · 연결 실패(페이지가 내려가며 끊긴 경우 포함).
@@ -29,6 +35,13 @@ export interface RunAguiTurnParams {
   threadId: string;
   messages: ChatMessage[];
   callbacks: AguiStreamCallbacks;
+  /** 앞 run 이 멈춘 승인 요청에 대한 답 */
+  resume?: ResumeEntry[];
+  /**
+   * full: 대화 이력을 보낸다(백엔드가 이력을 갖지 않는 경우).
+   * latest: 마지막 메시지만 — 서버가 대화를 저장하는 경우(AGENT_BACKEND=fastapi)
+   */
+  history?: 'full' | 'latest';
 }
 
 // 매 턴 전체 이력을 보내므로 대화가 길어지면 요청이 커진다 — 최근 구간만 보낸다.
@@ -85,6 +98,8 @@ export function startAguiTurn({
   threadId,
   messages,
   callbacks,
+  resume,
+  history = 'full',
 }: RunAguiTurnParams): {
   abort: () => void;
   done: Promise<void>;
@@ -99,10 +114,11 @@ export function startAguiTurn({
     };
   }
 
+  const outgoing = toAguiMessages(messages);
   const agent = new HttpAgent({
     url: url.trim(),
     threadId,
-    initialMessages: toAguiMessages(messages),
+    initialMessages: history === 'latest' ? outgoing.slice(-1) : outgoing,
   });
 
   let aborted = false;
@@ -128,7 +144,7 @@ export function startAguiTurn({
 
   const done = agent
     .runAgent(
-      { runId: randomId() },
+      { runId: randomId(), ...(resume?.length ? { resume } : {}) },
       {
         onReasoningMessageContentEvent: ({ event }) => {
           if (live() && event.delta) {
@@ -191,7 +207,33 @@ export function startAguiTurn({
           lastPlan = key;
           callbacks.onPlan(plan);
         },
-        onRunFinishedEvent: () => {
+        onCustomEvent: ({ event }) => {
+          if (!live() || event.name !== TEXT_RETRACT_EVENT) return;
+          const value: unknown = event.value;
+          if (
+            typeof value === 'object' &&
+            value !== null &&
+            'text' in value &&
+            typeof value.text === 'string' &&
+            value.text
+          )
+            callbacks.onTextRetract(value.text);
+        },
+        onRunFinishedEvent: (params) => {
+          if (live() && params.outcome === 'interrupt') {
+            const approvals = params.interrupts
+              .map(approvalFromInterrupt)
+              .filter((entry): entry is PendingApproval => entry !== null);
+            // 이 앱이 모르는 interrupt 는 답할 수 없다 — 멈춘 이유를 알려 준다
+            if (approvals.length !== params.interrupts.length) {
+              errorOnce(
+                '에이전트가 이 화면에서 답할 수 없는 입력을 기다리며 멈췄습니다.',
+                'run',
+              );
+              return;
+            }
+            callbacks.onApprovals(approvals);
+          }
           finishOnce('completed');
         },
       },

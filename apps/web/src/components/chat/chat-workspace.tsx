@@ -2,18 +2,24 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowDown,
   Menu,
   PanelLeftOpen,
   SlidersHorizontal,
   SquarePen,
+  X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ControlTooltip } from '@/components/ui/tooltip';
 import { ThemeToggle } from '@/components/theme/theme-toggle';
 import { moveDraft, NEW_CONVERSATION_DRAFT } from '@/lib/composer-draft';
-import { useChatStore } from '@/stores/chat-store';
+import {
+  SERVER_AGUI_URL,
+  useChatStore,
+  type StorageMode,
+} from '@/stores/chat-store';
 import {
   useWorkspaceViewStore,
   workspaceViewDefaults,
@@ -31,12 +37,23 @@ import styles from './conversation-layout.module.css';
 const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME?.trim() || 'Agent Studio';
 const BOTTOM_PIN_THRESHOLD_PX = 64;
 
-export function ChatWorkspace() {
+interface ChatWorkspaceProps {
+  /** 대화 저장 위치 — 서버 설정(AGENT_BACKEND)에서 온다. 없으면 클라이언트가 묻는다 */
+  storage?: StorageMode;
+}
+
+export function ChatWorkspace({ storage: initialStorage }: ChatWorkspaceProps) {
   const {
     conversations,
     activeConversationId,
     isStreaming,
-    hydrate,
+    storage,
+    notice,
+    loadingConversationId,
+    connect,
+    refreshConversations,
+    dismissNotice,
+    answerApprovals,
     startNewChat,
     selectConversation,
     renameConversation,
@@ -51,7 +68,9 @@ export function ChatWorkspace() {
   const sidebarCollapsed = useWorkspaceViewStore(
     (state) => state.sidebarCollapsed,
   );
-  const aguiUrl = useWorkspaceViewStore((state) => state.aguiUrl);
+  const configuredAguiUrl = useWorkspaceViewStore((state) => state.aguiUrl);
+  // 서버 저장 대화는 이 앱의 AG-UI 경로로만 보낸다(src/stores/chat-store.ts)
+  const aguiUrl = storage === 'server' ? SERVER_AGUI_URL : configuredAguiUrl;
   const setView = useWorkspaceViewStore((state) => state.setView);
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -69,8 +88,8 @@ export function ChatWorkspace() {
   const appearanceOpenerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    hydrate();
-  }, [hydrate]);
+    connect(initialStorage);
+  }, [connect, initialStorage]);
 
   const closeMobileSidebar = useCallback(() => {
     setMobileSidebarOpen(false);
@@ -218,6 +237,19 @@ export function ChatWorkspace() {
     regenerateLastResponse();
   }, [pinToBottom, regenerateLastResponse]);
 
+  const handleAnswerApprovals = useCallback(
+    (messageId: string, answers: Record<string, boolean>) => {
+      pinToBottom();
+      answerApprovals(messageId, answers);
+    },
+    [pinToBottom, answerApprovals],
+  );
+
+  const loadingHistory =
+    activeConversationId !== null &&
+    loadingConversationId === activeConversationId &&
+    messages.length === 0;
+
   const headerTitle = activeConversation?.title ?? '새 대화';
 
   return (
@@ -364,7 +396,14 @@ export function ChatWorkspace() {
               data-reading-column="messages"
               className={`${styles.readingColumn} flex min-h-full flex-col py-4`}
             >
-              {messages.length === 0 ? (
+              {loadingHistory ? (
+                <p
+                  role="status"
+                  className="text-muted-foreground text-body m-auto"
+                >
+                  대화를 불러오는 중...
+                </p>
+              ) : messages.length === 0 ? (
                 <ChatEmptyState
                   appName={APP_NAME}
                   aguiUrl={aguiUrl}
@@ -382,6 +421,8 @@ export function ChatWorkspace() {
                           : message
                       }
                       canRegenerate={
+                        // 서버 저장 대화는 apps/api 가 이력을 가져 지난 응답을 되돌릴 수 없다
+                        storage === 'local' &&
                         !isStreaming &&
                         message.role === 'assistant' &&
                         index === messages.length - 1 &&
@@ -389,6 +430,8 @@ export function ChatWorkspace() {
                       }
                       onRegenerate={handleRegenerate}
                       onActionMessage={handleSend}
+                      canAnswerApprovals={!isStreaming}
+                      onAnswerApprovals={handleAnswerApprovals}
                     />
                   ))}
                   <div ref={scrollEndRef} />
@@ -417,6 +460,35 @@ export function ChatWorkspace() {
                   <ArrowDown className="size-3.5" aria-hidden="true" />
                   {isStreaming ? '최신 응답으로' : '최신으로'}
                 </Button>
+              )}
+              {notice && (
+                <div
+                  role="alert"
+                  className="border-status-danger/30 bg-status-danger/10 text-status-danger text-body rounded-card mb-2 flex items-start gap-2 border px-3 py-2"
+                >
+                  <AlertCircle
+                    className="mt-0.5 size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 flex-1 wrap-anywhere">{notice}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="compact"
+                    onClick={refreshConversations}
+                  >
+                    다시 시도
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={dismissNotice}
+                    aria-label="알림 닫기"
+                  >
+                    <X aria-hidden="true" />
+                  </Button>
+                </div>
               )}
               {plan && plan.length > 0 && (
                 <PlanDock

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventType } from '@ag-ui/core';
 import { createParser } from '@openuidev/react-lang';
 import { openuiChatLibrary } from '@openuidev/react-ui/genui-lib';
@@ -20,6 +20,11 @@ async function collectSseEvents(
 }
 
 describe('POST /api/ag-ui', () => {
+  // 기본 백엔드는 apps/api — 이 파일은 내장 데모를 본다
+  beforeEach(() => {
+    vi.stubEnv('AGENT_BACKEND', 'demo');
+  });
+
   it('streams standard AG-UI events including tool calls and OpenUI Lang for dashboard prompts', async () => {
     const req = new Request('http://localhost:3000/api/ag-ui', {
       method: 'POST',

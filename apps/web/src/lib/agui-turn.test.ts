@@ -3,15 +3,24 @@ import type { AguiStreamCallbacks } from './agui-client';
 
 type Subscriber = {
   onTextMessageContentEvent?: (p: { event: { delta: string } }) => void;
-  onRunFinishedEvent?: () => void;
+  onRunFinishedEvent?: (
+    p: { outcome: 'success' } | { outcome: 'interrupt'; interrupts: unknown[] },
+  ) => void;
+  onCustomEvent?: (p: { event: { name: string; value: unknown } }) => void;
   onRunErrorEvent?: (p: { event: { message: string; code?: string } }) => void;
   onStateChanged?: (p: { state: unknown }) => void;
 };
 let script: (s: Subscriber) => Promise<void>;
+let lastParams: unknown;
+let lastConfig: { initialMessages?: unknown[] } | undefined;
 
 vi.mock('@ag-ui/client', () => ({
   HttpAgent: class {
-    runAgent(_params: unknown, subscriber: Subscriber) {
+    constructor(config: { initialMessages?: unknown[] }) {
+      lastConfig = config;
+    }
+    runAgent(params: unknown, subscriber: Subscriber) {
+      lastParams = params;
       return script(subscriber);
     }
     abortRun() {}
@@ -29,6 +38,8 @@ const callbacks = () =>
     onToolCallEnd: vi.fn(),
     onToolCallResult: vi.fn(),
     onPlan: vi.fn(),
+    onTextRetract: vi.fn(),
+    onApprovals: vi.fn(),
     onFinish: vi.fn(),
     onError: vi.fn(),
   }) satisfies AguiStreamCallbacks;
@@ -49,7 +60,7 @@ describe('startAguiTurn', () => {
   it('completes only after RUN_FINISHED', async () => {
     script = async (s) => {
       s.onTextMessageContentEvent?.({ event: { delta: 'hi' } });
-      s.onRunFinishedEvent?.();
+      s.onRunFinishedEvent?.({ outcome: 'success' });
     };
     const cb = callbacks();
     await run(cb);
@@ -98,7 +109,7 @@ describe('startAguiTurn', () => {
   it('ignores events after the run settled (a second run in the same stream)', async () => {
     script = async (s) => {
       s.onTextMessageContentEvent?.({ event: { delta: 'a' } });
-      s.onRunFinishedEvent?.();
+      s.onRunFinishedEvent?.({ outcome: 'success' });
       s.onTextMessageContentEvent?.({ event: { delta: 'b' } });
     };
     const cb = callbacks();
@@ -169,7 +180,7 @@ describe('startAguiTurn', () => {
       s.onStateChanged?.({
         state: { plan: [{ content: '지표 조회', status: 'running' }] },
       });
-      s.onRunFinishedEvent?.();
+      s.onRunFinishedEvent?.({ outcome: 'success' });
       s.onStateChanged?.({ state: { plan: [] } });
     };
     await run(cb);
@@ -187,12 +198,118 @@ describe('startAguiTurn', () => {
       s.onStateChanged?.({ state: { ...plan, other: 2 } });
       s.onStateChanged?.({ state: { other: 3 } });
       s.onStateChanged?.({ state: {} });
-      s.onRunFinishedEvent?.();
+      s.onRunFinishedEvent?.({ outcome: 'success' });
     };
     await run(cb);
     expect(cb.onPlan.mock.calls).toEqual([
       [[{ content: 'a', status: 'done' }]],
       [[]],
+    ]);
+  });
+
+  it('hands tool-approval interrupts to onApprovals, then finishes', async () => {
+    script = async (s) => {
+      s.onRunFinishedEvent?.({
+        outcome: 'interrupt',
+        interrupts: [
+          {
+            id: 'call-1',
+            reason: 'tool_approval',
+            message: '파일을 지웁니다',
+            toolCallId: 'call-1',
+            metadata: {
+              tool: 'delete_file',
+              input: { path: 'a.txt' },
+              permission: 'human_only',
+            },
+          },
+        ],
+      });
+    };
+    const cb = callbacks();
+    await run(cb);
+    expect(cb.onApprovals).toHaveBeenCalledWith([
+      {
+        id: 'call-1',
+        tool: 'delete_file',
+        input: { path: 'a.txt' },
+        reason: '파일을 지웁니다',
+        permission: 'human_only',
+      },
+    ]);
+    expect(cb.onFinish).toHaveBeenCalledWith('completed');
+  });
+
+  it('fails a run that waits for an interrupt this app cannot answer', async () => {
+    script = async (s) => {
+      s.onRunFinishedEvent?.({
+        outcome: 'interrupt',
+        interrupts: [{ id: 'x', reason: 'form_input' }],
+      });
+    };
+    const cb = callbacks();
+    await run(cb);
+    expect(cb.onApprovals).not.toHaveBeenCalled();
+    expect(cb.onFinish).not.toHaveBeenCalled();
+    expect(cb.onError).toHaveBeenCalledWith(expect.any(String), 'run');
+  });
+
+  it('passes text.retract custom events through and ignores other custom events', async () => {
+    script = async (s) => {
+      s.onCustomEvent?.({ event: { name: 'other', value: { text: 'x' } } });
+      s.onCustomEvent?.({
+        event: { name: 'text.retract', value: { text: '앞선 시도' } },
+      });
+      s.onRunFinishedEvent?.({ outcome: 'success' });
+    };
+    const cb = callbacks();
+    await run(cb);
+    expect(cb.onTextRetract).toHaveBeenCalledTimes(1);
+    expect(cb.onTextRetract).toHaveBeenCalledWith('앞선 시도');
+  });
+
+  it('sends resume answers and, for server-stored chats, only the latest message', async () => {
+    script = async (s) => s.onRunFinishedEvent?.({ outcome: 'success' });
+    const resume = [
+      {
+        interruptId: 'call-1',
+        status: 'resolved' as const,
+        payload: { approved: true },
+      },
+    ];
+    await startAguiTurn({
+      url: '/api/ag-ui',
+      threadId: 't',
+      messages: [
+        {
+          id: 'u1',
+          role: 'user',
+          content: '이전 질문',
+          parts: [],
+          createdAt: '',
+        },
+        {
+          id: 'a1',
+          role: 'assistant',
+          content: '이전 답',
+          parts: [],
+          createdAt: '',
+        },
+        {
+          id: 'u2',
+          role: 'user',
+          content: '새 질문',
+          parts: [],
+          createdAt: '',
+        },
+      ],
+      callbacks: callbacks(),
+      resume,
+      history: 'latest',
+    }).done;
+    expect(lastParams).toMatchObject({ resume });
+    expect(lastConfig?.initialMessages).toEqual([
+      { id: 'u2', role: 'user', content: '새 질문' },
     ]);
   });
 });

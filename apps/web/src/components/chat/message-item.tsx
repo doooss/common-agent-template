@@ -10,6 +10,7 @@ import { MarkdownContent } from './markdown-content';
 import { OpenUIBlock } from './openui-block';
 import { ToolCallCard } from './tool-call-card';
 import { CopyButton } from './copy-button';
+import { ApprovalCard } from './approval-card';
 
 function formatTimestamp(iso: string): string {
   const date = new Date(iso);
@@ -135,6 +136,12 @@ interface MessageItemProps {
   canRegenerate?: boolean;
   onRegenerate?: () => void;
   onActionMessage?: (message: string) => void;
+  /** 승인 요청에 답할 수 있다(다른 응답을 받는 중이 아니다) */
+  canAnswerApprovals?: boolean;
+  onAnswerApprovals?: (
+    messageId: string,
+    answers: Record<string, boolean>,
+  ) => void;
 }
 
 // 스트리밍 중에는 마지막 메시지만 바뀐다 — 나머지 메시지의 Markdown · OpenUI 재파싱을 막는다
@@ -143,6 +150,8 @@ export const MessageItem = memo(function MessageItem({
   canRegenerate,
   onRegenerate,
   onActionMessage,
+  canAnswerApprovals,
+  onAnswerApprovals,
 }: MessageItemProps) {
   const isUser = message.role === 'user';
   const isStreaming = Boolean(message.isStreaming);
@@ -252,6 +261,19 @@ export const MessageItem = memo(function MessageItem({
             })}
 
             {holding && placeholder}
+
+            {!isStreaming &&
+              message.approvals &&
+              message.approvals.length > 0 &&
+              onAnswerApprovals && (
+                <ApprovalCard
+                  // 새 요청이 오면 고른 답을 비운다
+                  key={message.approvals.map((approval) => approval.id).join()}
+                  approvals={message.approvals}
+                  disabled={!canAnswerApprovals}
+                  onSubmit={(answers) => onAnswerApprovals(message.id, answers)}
+                />
+              )}
 
             {message.error && (
               <div
