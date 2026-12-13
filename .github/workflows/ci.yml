@@ -69,11 +69,12 @@ jobs:
       - run: node --test ".github/scripts/*.test.mjs" "scripts/*.test.mjs"
 
   # ─── 프로젝트별 ───────────────────────────────────────────────
-  # verify : 프로젝트 검사 명령을 추가한다 (README 의 설치 · 검증 명령과 같게).
-  #   예) Node   — pnpm install --frozen-lockfile → pnpm check-types → pnpm lint → pnpm test
-  #       Python — uv sync --locked → uv run ruff check → uv run pytest
+  # verify     : Python — uv sync --locked → check-types (mypy) → lint (ruff) → test → test:e2e
+  # verify-web : apps/web — pnpm install --frozen-lockfile → format:check → check-types → lint → test → build
+  # e2e-web    : apps/web Playwright (맨 위 설명의 e2e) — AG-UI 를 흉내 내므로 모델 · API 서버 없이 돈다
+  #              (apps/web/e2e/fixtures.ts)
   verify:
-    name: Verify (format / types / lint / test / build)
+    name: Verify (types / lint / test / e2e)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -81,13 +82,50 @@ jobs:
         with:
           persist-credentials: false
 
-      # packageManager 필드(package.json)에서 pnpm 버전 자동 결정
+      # uv = the version that wrote uv.lock (bump together with docker/api.Dockerfile + uv_build bounds); Python = .python-version
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.13'
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Type check
+        run: uv run poe check-types
+
+      - name: Lint
+        run: uv run poe lint
+
+      - name: Test
+        run: uv run poe test
+
+      # e2e = real SQLite file per test + Alembic migrations + scripted agent backend (no model calls)
+      - name: Test (e2e)
+        run: uv run poe test:e2e
+
+  verify-web:
+    name: Verify web (format / types / lint / test / build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # pnpm 버전 = apps/web/package.json 의 packageManager
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/web/package.json
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -107,21 +145,27 @@ jobs:
       - name: Build
         run: pnpm build
 
-  e2e:
-    name: E2E (Playwright, mocked AG-UI)
+  e2e-web:
+    name: E2E web (Playwright, mocked AG-UI)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/web/package.json
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -137,5 +181,5 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-results
-          path: test-results/
+          path: apps/web/test-results/
           retention-days: 7
