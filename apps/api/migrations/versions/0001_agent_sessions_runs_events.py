@@ -1,7 +1,7 @@
 """agent sessions runs events
 
 Revision ID: 0001
-Revises: 
+Revises:
 Create Date: 2026-11-21 23:53:55.054837
 """
 
